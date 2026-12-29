@@ -1,20 +1,36 @@
 import Image from "next/image";
+import { useEffect, useRef } from "react";
+import type { MascotClipName } from "./mascot-waypoints";
 
 interface MascotFallbackProps {
-  /** Gentle vertical bob while travelling (never used under reduced motion). */
-  readonly bobbing?: boolean;
+  readonly clip: MascotClipName;
 }
 
-// Static 2D mascot used on mobile, under reduced-motion/save-data, and when
-// WebGL or the GLB is unavailable. Same illustration the 3D model was built from.
-export default function MascotFallback({ bobbing = false }: MascotFallbackProps): React.JSX.Element {
+export default function MascotFallback({ clip }: MascotFallbackProps): React.JSX.Element {
+  const moving = clip === "Walk" || clip === "Run";
+  const ref = useRef<HTMLImageElement>(null);
+  useEffect(() => {
+    const node = ref.current;
+    if (!moving || !node) return;
+    let frame = 0;
+    const timer = window.setInterval(() => {
+      if (document.hidden) return;
+      frame = (frame + 1) % 8;
+      node.src = `/models/mascot-stride-${frame}.webp`;
+    }, clip === "Run" ? 82 : 125);
+    return () => window.clearInterval(timer);
+  }, [clip, moving]);
+  const pose = ["Wave", "Point", "Jump", "Land", "Inspect"].includes(clip) ? `pose-${clip.toLowerCase()}` : "front";
+  const image = moving ? "stride-0" : pose;
   return (
-    <div className={`h-full w-full ${bobbing ? "mascot-bob" : ""}`}>
+    <div className={`h-full w-full ${moving ? "mascot-bob" : ""}`}>
       <Image
-        src="/profile.png"
-        width={144}
-        height={144}
-        sizes="(min-width: 768px) 72px, 48px"
+        ref={ref}
+        src={`/models/mascot-${image}.webp`}
+        unoptimized
+        width={128}
+        height={192}
+        style={image !== "front" ? { transform: "scaleX(var(--mascot-direction, 1))" } : undefined}
         alt=""
         aria-hidden
         draggable={false}

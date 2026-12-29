@@ -9,7 +9,7 @@ export const metadata: Metadata = {
 
 export default function MascotPreviewPage() {
   return (
-    <main className="min-h-screen bg-neutral-950 font-sans">
+    <main className="min-h-screen bg-paper font-sans">
       <MascotPreview />
     </main>
   );

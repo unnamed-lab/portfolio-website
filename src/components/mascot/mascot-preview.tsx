@@ -4,8 +4,8 @@ import dynamic from "next/dynamic";
 import React, { useEffect, useRef, useState } from "react";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
-import { createMascotControl, type MascotControl } from "./mascot-control";
-import type { MascotClipName } from "./mascot-waypoints";
+import { createDirector, createMascotControl, type MascotControl } from "./mascot-control";
+import { type Anchor, type MascotClipName } from "./mascot-waypoints";
 
 const MascotCanvas = dynamic(() => import("./mascot-model"), {
   ssr: false,
@@ -22,15 +22,15 @@ const CLIPS: MascotClipName[] = [
   "Inspect",
   "Point",
   "Wave",
+  "PushAway",
 ];
 
-const ZONES: { until: number; clip: MascotClipName; heading: -1 | 0 | 1 }[] = [
-  { until: 0.2, clip: "Idle", heading: 0 },
-  { until: 0.45, clip: "Run", heading: 1 },
-  { until: 0.55, clip: "Jump", heading: 1 },
-  { until: 0.65, clip: "Land", heading: 0 },
-  { until: 0.85, clip: "Inspect", heading: 0 },
-  { until: 1.01, clip: "Wave", heading: 0 },
+const MARKS: Anchor[] = [
+  {at:0,x:-180,y:80,id:'start',pose:'Idle'},
+  {at:480,x:200,y:80,id:'work',pose:'Inspect'},
+  {at:760,x:140,y:10,id:'divider',pose:'Idle'},
+  {at:1120,x:-150,y:-40,id:'thinking',pose:'Point'},
+  {at:1550,x:190,y:20,id:'contact',pose:'Wave'},
 ];
 
 // Phase C prototype: isolated mascot stage demonstrating every clip,
@@ -41,43 +41,55 @@ export default function MascotPreview() {
   const stageRef = useRef<HTMLDivElement>(null);
   const moverRef = useRef<HTMLDivElement>(null);
   const readoutRef = useRef<HTMLSpanElement>(null);
-  const overrideUntil = useRef(0);
   const drag = useRef<{ x: number; yaw: number } | null>(null);
   const [clip, setClip] = useState<MascotClipName>("Idle");
   const [wireframe, setWireframe] = useState(false);
-
-  const chooseClip = (name: MascotClipName): void => {
-    controlRef.current.clip = name;
-    // eslint-disable-next-line react-hooks/purity -- event handler, not render: timestamping the override window is the point
-    overrideUntil.current = performance.now() + 4000;
-    setClip(name);
-  };
+  const directorRef = useRef<ReturnType<typeof createDirector> | null>(null);
 
   useEffect(() => {
+    directorRef.current = createDirector(controlRef.current, setClip);
+    const director=directorRef.current;
+    const reduced=window.matchMedia('(prefers-reduced-motion: reduce)');
     gsap.registerPlugin(ScrollTrigger);
     const trigger = ScrollTrigger.create({
       trigger: stageRef.current,
       start: "top top",
       end: "bottom bottom",
       onUpdate: (self) => {
-        const p = self.progress;
+        if(reduced.matches) return;
+        const p = self.progress*1550;
         if (readoutRef.current) {
-          readoutRef.current.textContent = `scroll ${Math.round(p * 100)}%`;
+          readoutRef.current.textContent = `Scroll ${Math.round(self.progress * 100)}%`;
         }
         const mover = moverRef.current;
         if (mover) {
-          const dx = (p - 0.5) * window.innerWidth * 0.42;
-          const dy = -Math.sin(p * Math.PI) * 70;
-          mover.style.transform = `translate(${dx}px, ${dy}px)`;
+          const sample=director.move(p,MARKS,760,22,self.getVelocity());
+          const scale=Math.min(1,window.innerWidth/830);
+          mover.style.transform = `translate(${(sample.x+180)*.65*scale-115*scale}px, ${(sample.y-20)*.32}px)`;
         }
-        if (performance.now() < overrideUntil.current) return;
-        const zone = ZONES.find((z) => p < z.until) ?? ZONES[ZONES.length - 1];
-        controlRef.current.clip = zone.clip;
-        controlRef.current.heading = zone.heading;
-        setClip(zone.clip);
       },
     });
-    return () => trigger.kill();
+    const syncMotion = (): void => {
+      if (reduced.matches) {
+        director.perform('Idle');
+        if (moverRef.current) moverRef.current.style.transform = '';
+      }
+    };
+    syncMotion();
+    reduced.addEventListener('change', syncMotion);
+    const key=(event: KeyboardEvent): void => {
+      if(event.key==='Escape') director.perform('Idle');
+      if (reduced.matches) return;
+      if(event.key==='ArrowRight') director.perform('Walk',1);
+      if(event.key==='ArrowLeft') director.perform('Walk',-1);
+    };
+    window.addEventListener('keydown',key);
+    return () => {
+      trigger.kill();
+      director.cancel();
+      reduced.removeEventListener('change', syncMotion);
+      window.removeEventListener('keydown', key);
+    };
   }, []);
 
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>): void => {
@@ -89,56 +101,54 @@ export default function MascotPreview() {
     controlRef.current.manualYaw =
       drag.current.yaw + (e.clientX - drag.current.x) * 0.012;
     controlRef.current.heading = 0;
+    controlRef.current.invalidate?.();
   };
   const onPointerUp = (): void => {
     drag.current = null;
+  };
+
+  const choose = (name: MascotClipName): void => {
+    directorRef.current?.perform(name);
   };
 
   return (
     <div ref={stageRef} className="relative h-[340vh]">
       <div className="sticky top-0 flex h-screen flex-col items-center justify-center gap-5 px-4">
         <div className="text-center">
-          <p className="text-xs uppercase tracking-[0.25em] text-neutral-500">
-            Phase C prototype · not linked from navigation
-          </p>
-          <h1 className="mt-2 text-2xl font-semibold text-neutral-100">
-            3D Mascot — clips, drag-turn &amp; scroll journey
+          <h1 className="font-display text-4xl text-forest md:text-5xl">
+            Mascot motion study
           </h1>
-          <p className="mt-1 text-sm text-neutral-400">
-            Drag the stage to turn the character. Scroll to travel the arc
-            between sections. Stable clips chosen by button override the
-            scroll zones for 4 seconds.
+          <p className="mt-2 text-sm text-muted">
+            Drag to turn, scroll across the divider or choose a movement below.
           </p>
         </div>
 
         <div
-          className="relative flex h-[420px] w-full max-w-xl cursor-grab touch-none items-center justify-center rounded-2xl border border-neutral-800 bg-gradient-to-b from-neutral-900 to-neutral-900/40 active:cursor-grabbing"
+          className="relative flex h-[min(48svh,460px)] w-full max-w-3xl cursor-grab touch-pan-y items-center justify-center overflow-hidden border-y border-rule active:cursor-grabbing"
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
+          onPointerCancel={onPointerUp}
         >
-          <div ref={moverRef} className="h-[380px] w-[300px] will-change-transform">
+          <div ref={moverRef} className="h-[83%] w-[72%] max-w-xs will-change-transform">
             <MascotCanvas controlRef={controlRef} wireframe={wireframe} />
           </div>
           <span
             ref={readoutRef}
-            className="absolute right-4 top-3 font-mono text-xs text-neutral-500"
+            className="absolute right-4 top-3 font-mono text-xs text-muted"
           >
-            scroll 0%
+            Scroll 0%
           </span>
         </div>
 
-        <div className="flex flex-wrap items-center justify-center gap-2">
+        <div className="flex max-w-3xl flex-wrap items-center justify-center gap-1">
           {CLIPS.map((name) => (
             <button
               key={name}
               type="button"
-              onClick={() => chooseClip(name)}
-              className={
-                clip === name
-                  ? "rounded-full bg-sky-500 px-3.5 py-1.5 text-sm font-medium text-white"
-                  : "rounded-full border border-neutral-700 px-3.5 py-1.5 text-sm text-neutral-300 hover:border-neutral-500"
-              }
+              onClick={() => choose(name)}
+              aria-pressed={clip===name}
+              className="min-h-11 cursor-pointer px-3 text-sm text-forest hover:bg-paper-2 aria-pressed:bg-forest aria-pressed:text-paper"
             >
               {name}
             </button>
@@ -147,22 +157,16 @@ export default function MascotPreview() {
             type="button"
             onClick={() => {
               const next = !wireframe;
-              setWireframe(next);
-              controlRef.current.wireframe = next;
+               setWireframe(next);
             }}
-            className={
-              wireframe
-                ? "rounded-full bg-amber-500 px-3.5 py-1.5 text-sm font-medium text-neutral-900"
-                : "rounded-full border border-neutral-700 px-3.5 py-1.5 text-sm text-neutral-300 hover:border-neutral-500"
-            }
+            aria-pressed={wireframe}
+            className="min-h-11 cursor-pointer border border-rule px-3 text-sm text-forest hover:bg-paper-2 aria-pressed:bg-forest aria-pressed:text-paper"
           >
             Wireframe
           </button>
         </div>
-        <p className="max-w-xl text-center text-xs leading-relaxed text-neutral-500">
-          21,740 triangles · 49 meshes · 21 bones · 9 clips · GLB ≈ 790 KB.
-          Turnaround and likeness sheets live in{" "}
-          <code className="text-neutral-400">docs/mascot/turnaround/</code>.
+        <p className="max-w-xl text-center font-mono text-xs leading-relaxed text-muted">
+           30,496 triangles · 2 meshes · 36 joints · 10 clips · GLB ≈ 2.6 MB.
         </p>
       </div>
     </div>

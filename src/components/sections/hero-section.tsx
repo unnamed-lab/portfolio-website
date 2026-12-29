@@ -66,13 +66,13 @@ export default function HeroSection(): React.JSX.Element {
               </figcaption>
             </figure>
             <Image
-              src="/profile.png"
+              src="/models/mascot-front.webp"
+              unoptimized
               alt=""
               aria-hidden
-              width={160}
-              height={160}
-              sizes="(min-width: 768px) 80px, 52px"
-              className="mascot-static-hero pointer-events-none absolute -bottom-8 -left-4 hidden w-13 rotate-[-4deg] md:w-20"
+              width={128}
+              height={192}
+              className="mascot-static-hero pointer-events-none absolute -bottom-8 -left-4 hidden h-14 w-auto md:h-[84px]"
             />
           </div>
         </div>

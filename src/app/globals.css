@@ -49,13 +49,15 @@ h1, h2, h3 { text-wrap: balance; }
   background-size: 120px 100%;
 }
 
+#home figure { z-index: 20; }
+
 /* 2D mascot travel bob (only used by the moving fallback; never under reduced motion). */
 @keyframes mascot-bob {
   from {
     transform: translateY(0);
   }
   to {
-    transform: translateY(-6px);
+    transform: translateY(-2px);
   }
 }
 .mascot-bob {

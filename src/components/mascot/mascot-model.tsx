@@ -3,18 +3,16 @@
 import React, { Suspense, useEffect, useMemo, useRef, type RefObject } from "react";
 import { Canvas, useFrame, useLoader, useThree } from "@react-three/fiber";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { clone } from "three/addons/utils/SkeletonUtils.js";
 import * as THREE from "three";
 import type { MascotControl } from "./mascot-control";
-import type { MascotClipName } from "./mascot-waypoints";
 
 const MODEL_PATH = "/models/mascot.glb";
-const CLIP_FADE_SECONDS = 0.25;
-/** One-shot clips: finish on the last frame instead of looping. */
-const CLAMP_CLIPS: MascotClipName[] = ["Jump", "Land"];
+const CLIP_FADE_SECONDS = 0.13;
 /** Radians of body turn when travelling sideways (kept in 3/4, never full profile/back). */
 const TRAVEL_YAW = 0.95;
 /** Seconds of complete stillness before the render loop parks itself. */
-const IDLE_PARK_SECONDS = 2.5;
+const IDLE_PARK_SECONDS = 3.2;
 
 interface MascotRigProps {
   readonly controlRef: RefObject<MascotControl>;
@@ -23,14 +21,16 @@ interface MascotRigProps {
 }
 
 function MascotRig({ controlRef, wireframe, onReady }: MascotRigProps) {
-  const { scene, animations } = useLoader(GLTFLoader, MODEL_PATH);
+  const { scene: source, animations } = useLoader(GLTFLoader, MODEL_PATH);
+  // Loader cache owns the shared geometry and texture. Each mount needs its own bones.
+  const scene = useMemo(() => clone(source), [source]);
   const group = useRef<THREE.Group>(null);
   const invalidate = useThree((state) => state.invalidate);
   const mixer = useMemo(() => new THREE.AnimationMixer(scene), [scene]);
   const actions = useMemo(() => {
     const map = new Map<string, THREE.AnimationAction>();
     for (const clip of animations) {
-      const isClamp = CLAMP_CLIPS.includes(clip.name as MascotClipName);
+      const isClamp = !['Walk','Run','Idle'].includes(clip.name);
       const action = mixer.clipAction(clip);
       action.setLoop(isClamp ? THREE.LoopOnce : THREE.LoopRepeat, Infinity);
       action.clampWhenFinished = isClamp;
@@ -40,28 +40,50 @@ function MascotRig({ controlRef, wireframe, onReady }: MascotRigProps) {
     return map;
   }, [animations, mixer]);
   const activeClip = useRef<string>("Idle");
-  const stillFor = useRef(0);
+  const revision = useRef(0);
+  const canvas = useThree(state=>state.gl.domElement);
+  const visible = useRef(true);
+  const idleSince = useRef(0);
+  const reduced = useMemo(() => window.matchMedia("(prefers-reduced-motion: reduce)"), []);
+  const blend = useRef(0);
 
   useEffect(() => {
     const control = controlRef.current;
-    control.invalidate = invalidate;
-    const resume = (): void => { if (!document.hidden) invalidate(); };
+    const resume = (): void => { if (!document.hidden && !control.hidden && visible.current) invalidate(); };
+    control.invalidate = resume;
+    const finish = (event: THREE.Event & { action: THREE.AnimationAction }): void => {
+      if (event.action.getClip().name !== control.clip || control.scrub !== undefined) return;
+      const release = control.onFinished;
+      delete control.onFinished;
+      release?.();
+    };
+    mixer.addEventListener("finished", finish);
+    const observer=new IntersectionObserver(([entry])=>{ visible.current=entry.isIntersecting; resume(); });
+    observer.observe(canvas);
     document.addEventListener("visibilitychange", resume);
     return () => {
       document.removeEventListener("visibilitychange", resume);
-      if (control.invalidate === invalidate) delete control.invalidate;
+      mixer.removeEventListener("finished", finish);
+      observer.disconnect();
+      if (control.invalidate === resume) delete control.invalidate;
     };
-  }, [controlRef, invalidate]);
+  }, [canvas,controlRef, invalidate, mixer]);
 
   useEffect(() => {
+    activeClip.current = "Idle";
+    revision.current = 0;
+    idleSince.current = performance.now();
     actions.get("Idle")?.reset().setEffectiveWeight(1).play();
     onReady?.();
     return () => {
       mixer.stopAllAction();
+      scene.traverse(node => {
+        if (node instanceof THREE.SkinnedMesh) node.skeleton.dispose();
+      });
     };
     // onReady is a stable-enough notification; run once per scene.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [actions, mixer]);
+  }, [actions, mixer, scene]);
 
   useEffect(() => {
     scene.traverse((obj) => {
@@ -75,65 +97,104 @@ function MascotRig({ controlRef, wireframe, onReady }: MascotRigProps) {
 
   useFrame((_, delta) => {
     const control = controlRef.current;
-    if (!control || !group.current || document.hidden) return;
+    if (!group.current || document.hidden || control.hidden || !visible.current) return;
 
-    if (control.clip !== activeClip.current) {
+    if (control.clip !== activeClip.current || control.revision!==revision.current) {
       const next = actions.get(control.clip);
       if (next) {
-        next.reset().setEffectiveTimeScale(1).setEffectiveWeight(1)
-          .fadeIn(CLIP_FADE_SECONDS).play();
-        actions.get(activeClip.current)?.fadeOut(CLIP_FADE_SECONDS);
+        // Start from the *current* distribution, including interrupted fades.
+        const weight = next.isScheduled() ? next.getEffectiveWeight() : 0;
+        next.reset().setEffectiveWeight(weight).play();
+        blend.current = CLIP_FADE_SECONDS;
+        revision.current=control.revision;
         activeClip.current = control.clip;
       }
       // Any real action wakes the loop back up.
-      stillFor.current = 0;
+      idleSince.current = performance.now();
     }
 
-    const targetYaw =
-      control.heading * TRAVEL_YAW + (control.manualYaw ?? 0);
+    const dt = Math.min(delta, .05);
+    const stride = control.clip === "Run" || control.clip === "Walk";
+    const current = actions.get(control.clip);
+    if (blend.current > 0) {
+      const fraction = Math.min(1, dt / blend.current);
+      for (const action of actions.values()) {
+        if (!action.isScheduled()) continue;
+        action.setEffectiveWeight(THREE.MathUtils.lerp(action.weight, action === current ? 1 : 0, fraction));
+        if (action !== current && fraction === 1) action.stop();
+      }
+      blend.current -= dt;
+    }
+    if (current) {
+      current.paused = control.scrub !== undefined;
+      if (control.scrub !== undefined) current.time = current.getClip().duration * control.scrub;
+      current.timeScale = stride ? control.speed ?? 1 : 1;
+    }
+    const yaw = stride || control.scrub !== undefined ? TRAVEL_YAW : control.clip === "Idle" ? .32 : .58;
+    const targetYaw = control.heading * yaw + (control.manualYaw ?? 0);
     group.current.rotation.y = THREE.MathUtils.damp(
       group.current.rotation.y,
       targetYaw,
-      6,
-      delta,
+      12,
+      dt,
     );
-    mixer.update(Math.min(delta, 0.05));
+    mixer.update(dt);
 
     // Park the canvas while the page is idle: the mascot holds its pose
     // and costs nothing until the scroll controller asks for motion again.
-    const isStill = control.clip === "Idle" && control.heading === 0;
-    stillFor.current = isStill ? stillFor.current + Math.min(delta, 0.05) : 0;
-    if (stillFor.current < IDLE_PARK_SECONDS) invalidate();
+    // The mixer clamps long frames, but parking must not require 64 GPU frames.
+    const resting = control.clip === "Idle" &&
+      (reduced.matches || performance.now() - idleSince.current >= IDLE_PARK_SECONDS * 1000);
+    const active = (!resting && control.scrub === undefined) ||
+      blend.current > 0 || Math.abs(targetYaw-group.current.rotation.y) > .001;
+    if(canvas.dataset.clip!==activeClip.current) canvas.setAttribute('data-clip',activeClip.current);
+    if(canvas.dataset.active!==String(active)) canvas.setAttribute('data-active',String(active));
+    if(canvas.dataset.heading!==String(control.heading)) canvas.setAttribute('data-heading',String(control.heading));
+    if(active) invalidate();
   });
 
   return (
     <group ref={group}>
-      <primitive object={scene} />
+      <primitive object={scene} dispose={null} />
     </group>
   );
 }
 
 interface MascotCanvasProps {
+  readonly onLost?: () => void;
   readonly controlRef: RefObject<MascotControl>;
   readonly wireframe?: boolean;
   readonly onReady?: () => void;
+}
+
+function ContextWatcher({ onLost }: { onLost: () => void }): null {
+  const canvas = useThree(state => state.gl.domElement);
+  useEffect(() => {
+    canvas.addEventListener("webglcontextlost", onLost);
+    return () => canvas.removeEventListener("webglcontextlost", onLost);
+  }, [canvas, onLost]);
+  return null;
 }
 
 export default function MascotCanvas({
   controlRef,
   wireframe = false,
   onReady,
+  onLost,
 }: MascotCanvasProps) {
   return (
     <Canvas
-      frameloop={onReady ? "demand" : "always"}
+      frameloop="demand"
+      resize={{ offsetSize: true }}
+      flat
       dpr={[1, 1.5]}
-      camera={{ position: [0, 0.78, 3.0], fov: 33 }}
-      gl={{ alpha: true, antialias: true, powerPreference: "high-performance" }}
+      camera={{ position: [0, 0.90, 5], rotation:[0,0,0], fov: 23 }}
+      gl={{ alpha: true, antialias: true, powerPreference: "low-power" }}
       style={{ pointerEvents: "none" }}
       aria-hidden
     >
-      <ambientLight intensity={0.95} />
+      {onLost && <ContextWatcher onLost={onLost} />}
+      <ambientLight intensity={1.45} />
       <directionalLight position={[2.2, 3.2, 2.6]} intensity={1.9} />
       <directionalLight position={[-2.4, 1.4, 1.8]} intensity={0.55} />
       <Suspense fallback={null}>
