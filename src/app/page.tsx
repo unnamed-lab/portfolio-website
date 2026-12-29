@@ -1,15 +1,10 @@
-import React from "react";
-import { About, Hero, Project, Review, Skill, Work } from "@/components/views";
-import user from "@/lib/user.data";
 export default function Home() {
   return (
-    <main className="font-sans">
-      <Hero data={user} />
-      <About data={user} />
-      <Work data={user} />
-      <Skill data={user} />
-      <Project data={user} />
-      <Review data={user} />
+    <main>
+      <h1 className="font-display text-5xl">
+        Anuoluwa S. Adebayo <em>aka Unnamed</em>
+      </h1>
+      <p>Editorial portfolio — build in progress.</p>
     </main>
   );
 }
