@@ -8,6 +8,7 @@ import {
   ArrowUpRight01Icon,
 } from "@hugeicons/core-free-icons";
 import { caseStudies, getCaseStudy } from "@/content/projects";
+import { shareDescription, shareImageAlt, shareSiteName, shareTitleForProject } from "@/lib/seo";
 import ProjectVisual from "@/components/projects/project-visual";
 import Reveal from "@/components/motion/reveal";
 
@@ -23,15 +24,33 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const { slug } = await params;
   const project = getCaseStudy(slug);
   if (!project) return { title: "Project not found" };
+  const title = shareTitleForProject(project);
+  const description = shareDescription(project.summary);
+  const image = {
+    url: `/work/${project.slug}/opengraph-image`,
+    width: 1200,
+    height: 630,
+    alt: shareImageAlt(project),
+    type: "image/png" as const,
+  };
   return {
-    title: project.title,
-    description: project.summary,
+    title,
+    description,
     alternates: { canonical: `/work/${project.slug}` },
     openGraph: {
       type: "article",
+      locale: "en_GB",
       url: `/work/${project.slug}`,
-      title: `${project.title} — case study`,
-      description: project.summary,
+      siteName: shareSiteName(),
+      title,
+      description,
+      images: [image],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title,
+      description,
+      images: [image],
     },
   };
 }
