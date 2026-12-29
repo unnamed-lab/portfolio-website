@@ -252,14 +252,15 @@ def hair_keep(d):
     return d.z > thresh
 
 HAIR_C = Vector((0, 0.014, 1.065))
-HAIR_R = Vector((0.233, 0.203, 0.195))
+HAIR_R = Vector((0.233, 0.203, 0.21))
 
 def hair_deform(u):
     p = Vector((HAIR_C.x + u.x * HAIR_R.x, HAIR_C.y + u.y * HAIR_R.y,
                 HAIR_C.z + u.z * HAIR_R.z))
-    # flatten the crown toward the reference's close crop
+    # flatten the crown toward the reference's close crop (keep cap proud of scalp:
+    # hair top must stay above head top 1.245 at centre)
     if u.z > 0.5:
-        p.z = HAIR_C.z + (p.z - HAIR_C.z) * 0.84
+        p.z = HAIR_C.z + (p.z - HAIR_C.z) * 0.90
     # tuck the bottom edge slightly toward the scalp
     front = smoothstep((-u.y + 0.25) / 0.9)
     thresh = -0.62 + 0.92 * front
