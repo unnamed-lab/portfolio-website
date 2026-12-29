@@ -1,21 +1,86 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
-import { GeistSans } from "geist/font/sans";
+import { Analytics } from "@vercel/analytics/next";
+import { SpeedInsights } from "@vercel/speed-insights/next";
 import { GeistMono } from "geist/font/mono";
-import "@fontsource/instrument-serif/400.css";
-import "@fontsource/instrument-serif/400-italic.css";
+import { GeistSans } from "geist/font/sans";
+import localFont from "next/font/local";
+import { profile } from "@/content/profile";
+import SiteHeader from "@/components/layout/site-header";
+import SiteFooter from "@/components/layout/site-footer";
 import "./globals.css";
 
+const instrumentSerif = localFont({
+  src: [
+    { path: "../../node_modules/@fontsource/instrument-serif/files/instrument-serif-latin-400-normal.woff2", weight: "400", style: "normal" },
+    { path: "../../node_modules/@fontsource/instrument-serif/files/instrument-serif-latin-400-italic.woff2", weight: "400", style: "italic" },
+  ],
+  display: "swap",
+  adjustFontFallback: "Times New Roman",
+  variable: "--font-instrument-serif",
+});
+
+export const viewport: Viewport = {
+  themeColor: "#f5f1e8",
+  colorScheme: "light",
+};
+
+const DESCRIPTION =
+  "Anuoluwa S. Adebayo (aka Unnamed) builds web interfaces and full-stack products. Explore Strategy Labs, Inverge and selected engineering projects.";
+
 export const metadata: Metadata = {
-  title: "Anuoluwa S. Adebayo (Unnamed) — Software Engineer",
-  description:
-    "Software engineer working across frontend experiences, full-stack systems and emerging technologies.",
+  metadataBase: new URL(profile.siteUrl),
+  title: {
+    default: "Anuoluwa S. Adebayo (Unnamed) — Software Engineer",
+    template: "%s — Anuoluwa S. Adebayo",
+  },
+  description: DESCRIPTION,
+  alternates: { canonical: "/" },
+  robots: { index: true, follow: true },
+  openGraph: {
+    type: "website",
+    locale: "en_GB",
+    url: "/",
+    siteName: `${profile.name} (${profile.nickname})`,
+    title: "Anuoluwa S. Adebayo (Unnamed) — Software Engineer",
+    description: DESCRIPTION,
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Anuoluwa S. Adebayo (Unnamed) — Software Engineer",
+    description: DESCRIPTION,
+  },
+};
+
+const personSchema = {
+  "@context": "https://schema.org",
+  "@type": "Person",
+  name: profile.name,
+  alternateName: profile.nickname,
+  url: profile.siteUrl,
+  jobTitle: profile.title,
+  sameAs: [profile.socials.github, profile.socials.linkedin, profile.socials.x],
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" className={`${GeistSans.variable} ${GeistMono.variable}`}>
-      <body>{children}</body>
+    <html lang="en" data-scroll-behavior="smooth" className={`${GeistSans.variable} ${GeistMono.variable} ${instrumentSerif.variable}`}>
+      <body id="top">
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(personSchema) }}
+        />
+        <a
+          href="#main"
+          className="sr-only z-[60] rounded-full bg-forest px-4 py-2 text-sm font-medium text-paper focus:not-sr-only focus:absolute focus:left-4 focus:top-4"
+        >
+          Skip to content
+        </a>
+        <SiteHeader />
+        {children}
+        <SiteFooter />
+        {process.env.VERCEL && <><Analytics /><SpeedInsights /></>}
+      </body>
     </html>
   );
 }

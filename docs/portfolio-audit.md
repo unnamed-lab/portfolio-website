@@ -122,12 +122,12 @@ a verified public URL.
 8. Runtime dependency on external icon CDN in the skill canvas.
 9. Hero omits GitHub link.
 
-## 9. Owner inputs still required (blocking only their own feature)
+## 9. Owner decisions and remaining inputs
 
-1. **Contact email** (exact address to publish + receive form mail) and Resend account keys for production.
-2. **Current approved résumé PDF** to replace `public/resume.PDF`.
-3. **Project screenshots** for featured projects (authored diagram visuals ship meanwhile and are marked for replacement in the QA report).
+1. **Contact:** the owner approved the address in `src/content/profile.ts`. Direct email and copy only. No provider credentials are needed.
+2. **Résumé:** the old PDF and download were retired at the owner's request.
+3. **Project selection:** Strategy Labs and Inverge are the current startup projects. Herald Protocol is a personal Web3/Solana project. SentryShield and private work are excluded. Four public screen captures and six editable scenes are documented in [project previews](project-previews.md).
 4. **Confirmation of experience dates/titles** as listed, and whether a "4+ years" claim should be published (currently omitted).
-5. **Location line** ("Based in Nigeria · Working globally") confirmation — currently carried from existing public data.
+5. **Location line:** omitted pending confirmation.
 6. Any **research artefacts** (notes, benchmarks, papers) the owner wants linked; none are claimed meanwhile.
 7. Instagram URL, only if the owner wants it listed.

@@ -1,5 +1,18 @@
 # Editorial Portfolio — Implementation Plan
 
+## Owner revisions (supersede earlier handoff and phase notes)
+- [x] Audit and framework baseline: `8379698`, `e3c921f`.
+- [x] Verify public previews, startup positioning, Herald as personal work, compact footer and direct email. Content checks 1–3 now pass.
+- [x] Replace visual placeholders with four public captures and six source-controlled Excalidraw diagrams; see `project-previews.md`. Build restored all 18 static pages; four content tests passed.
+- [x] Remove SentryShield from the public archive, expand project decisions in How I think and show the stack and documented AI use.
+- [x] Repair responsive mascot lifecycle and accessible navigation. Independent review flagged menu occlusion and unsupported popovers: reproduced both and replaced popovers with fragment links before hydration. Seven Playwright tests passed.
+- [x] Optimise headline rendering and small images; record [QA, screenshots and release notes](qa-report.md). All 11 automated tests passed. The final mobile run still missed the LCP target.
+- [ ] **Release blocked:** identify the long main-thread task, verify LCP and interaction timing on representative hardware, and confirm the final mascot export before promotion.
+
+## Original phase plan (historical)
+
+The phase checklist below records the initial proposal. For implementation status use the owner revisions above and the QA report. Direct email replaces the entire contact backend phase. The published address is owner-approved and has an optional environment override. The résumé is retired. Public captures and editable Excalidraw scenes replace the provisional illustrations. The current gallery has nine case studies and uses Hugeicons.
+
 Source of truth: `docs/PORTFOLIO_DESIGN_SPEC.md`. Evidence:
 `docs/portfolio-audit.md`. Mascot design: `docs/mascot-audit.md`,
 `docs/superpowers/specs/2026-12-29-mascot-3d-design.md`.

@@ -21,21 +21,40 @@ export interface MascotWaypoint {
   label: string;
 }
 
+/** Scroll progress at which the one-shot Jump → Land divider beat fires. */
+export const JUMP_PROGRESS = 0.28;
+
 /**
- * Scroll storyboard (mirrors docs/PORTFOLIO_DESIGN_SPEC.md section 6):
- * hero arrival -> run to selected work -> inspect -> jump divider ->
- * inspect thinking -> walk/point -> inspect beyond -> metrics pause -> wave at contact.
- * Positions keep the mascot near edges/bottom so it never covers copy or CTAs.
+ * Desktop storyboard (mirrors the spec §6 table). Anchors are overall
+ * document progress; sections occupy roughly: hero 0–.10, work .10–.45,
+ * thinking .45–.57, experience .57–.69, beyond .69–.79, impact .79–.89,
+ * contact .89–1. Positions hug the viewport edges in the page margins so
+ * the mascot never sits over headings, copy, metrics or form controls.
  */
 export const MASCOT_WAYPOINTS: MascotWaypoint[] = [
-  { progress: 0.0, xVw: 8, bottomVh: 13, pauseClip: "Idle", label: "Hero arrival" },
-  { progress: 0.1, xVw: 74, bottomVh: 10, pauseClip: "Inspect", label: "Selected work" },
-  { progress: 0.24, xVw: 62, bottomVh: 8, pauseClip: "Idle", label: "Divider jump" },
-  { progress: 0.38, xVw: 9, bottomVh: 24, pauseClip: "Inspect", label: "How I think" },
-  { progress: 0.52, xVw: 80, bottomVh: 12, pauseClip: "Point", label: "Beyond the code" },
-  { progress: 0.66, xVw: 84, bottomVh: 28, pauseClip: "Inspect", label: "Project detail" },
-  { progress: 0.8, xVw: 68, bottomVh: 15, pauseClip: "Idle", label: "Impact metrics" },
-  { progress: 1.0, xVw: 76, bottomVh: 18, pauseClip: "Wave", label: "Contact" },
+  { progress: 0.0, xVw: 6, bottomVh: 10, pauseClip: "Idle", label: "Hero arrival" },
+  { progress: 0.1, xVw: 93, bottomVh: 9, pauseClip: "Inspect", label: "Selected work" },
+  { progress: JUMP_PROGRESS, xVw: 88, bottomVh: 8, pauseClip: "Idle", label: "Divider jump" },
+  { progress: 0.48, xVw: 6, bottomVh: 20, pauseClip: "Inspect", label: "How I think" },
+  { progress: 0.62, xVw: 93, bottomVh: 10, pauseClip: "Point", label: "Experience" },
+  { progress: 0.74, xVw: 6, bottomVh: 14, pauseClip: "Inspect", label: "Beyond the code" },
+  { progress: 0.86, xVw: 93, bottomVh: 12, pauseClip: "Idle", label: "Impact metrics" },
+  { progress: 1.0, xVw: 93, bottomVh: 10, pauseClip: "Wave", label: "Contact" },
+];
+
+/**
+ * Mobile route (2D fallback): right-edge biased, low, few gentle moves.
+ * The character is ~46px wide here; it must never cover text or controls.
+ */
+export const MASCOT_WAYPOINTS_MOBILE: MascotWaypoint[] = [
+  { progress: 0.0, xVw: 84, bottomVh: 7, pauseClip: "Idle", label: "Hero arrival" },
+  { progress: 0.1, xVw: 86, bottomVh: 6, pauseClip: "Inspect", label: "Selected work" },
+  { progress: JUMP_PROGRESS, xVw: 82, bottomVh: 6, pauseClip: "Idle", label: "Divider jump" },
+  { progress: 0.48, xVw: 84, bottomVh: 10, pauseClip: "Inspect", label: "How I think" },
+  { progress: 0.62, xVw: 86, bottomVh: 7, pauseClip: "Point", label: "Experience" },
+  { progress: 0.74, xVw: 82, bottomVh: 9, pauseClip: "Inspect", label: "Beyond the code" },
+  { progress: 0.86, xVw: 85, bottomVh: 7, pauseClip: "Idle", label: "Impact metrics" },
+  { progress: 1.0, xVw: 84, bottomVh: 8, pauseClip: "Wave", label: "Contact" },
 ];
 
 /** Progress window around a waypoint that counts as "dwelling" there. */

@@ -6,6 +6,7 @@ import type { MascotClipName } from "./mascot-waypoints";
  * on every scroll/animation frame.
  */
 export interface MascotControl {
+  invalidate?: () => void;
   clip: MascotClipName;
   /** -1 travelling left, 0 facing viewer, 1 travelling right */
   heading: -1 | 0 | 1;

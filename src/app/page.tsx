@@ -1,10 +1,23 @@
+import HeroSection from "@/components/sections/hero-section";
+import WorkSection from "@/components/sections/work-section";
+import ThinkingSection from "@/components/sections/thinking-section";
+import ExperienceSection from "@/components/sections/experience-section";
+import BeyondSection from "@/components/sections/beyond-section";
+import ImpactSection from "@/components/sections/impact-section";
+import ContactSection from "@/components/sections/contact-section";
+import MascotJourney from "@/components/mascot/mascot-journey";
+
 export default function Home() {
   return (
-    <main>
-      <h1 className="font-display text-5xl">
-        Anuoluwa S. Adebayo <em>aka Unnamed</em>
-      </h1>
-      <p>Editorial portfolio — build in progress.</p>
+    <main id="main" className="relative">
+      <HeroSection />
+      <WorkSection />
+      <ThinkingSection />
+      <ExperienceSection />
+      <BeyondSection />
+      <ImpactSection />
+      <ContactSection />
+      <MascotJourney />
     </main>
   );
 }

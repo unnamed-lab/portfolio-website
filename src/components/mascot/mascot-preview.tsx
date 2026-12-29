@@ -48,6 +48,7 @@ export default function MascotPreview() {
 
   const chooseClip = (name: MascotClipName): void => {
     controlRef.current.clip = name;
+    // eslint-disable-next-line react-hooks/purity -- event handler, not render: timestamping the override window is the point
     overrideUntil.current = performance.now() + 4000;
     setClip(name);
   };

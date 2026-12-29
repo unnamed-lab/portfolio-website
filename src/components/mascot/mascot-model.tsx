@@ -1,9 +1,8 @@
 "use client";
 
-/* eslint-disable react/no-unknown-property -- R3F intrinsic elements (<primitive>, lights) are not DOM properties */
 import React, { Suspense, useEffect, useMemo, useRef, type RefObject } from "react";
-import { Canvas, useFrame, useLoader } from "@react-three/fiber";
-import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { Canvas, useFrame, useLoader, useThree } from "@react-three/fiber";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import * as THREE from "three";
 import type { MascotControl } from "./mascot-control";
 import type { MascotClipName } from "./mascot-waypoints";
@@ -14,41 +13,54 @@ const CLIP_FADE_SECONDS = 0.25;
 const CLAMP_CLIPS: MascotClipName[] = ["Jump", "Land"];
 /** Radians of body turn when travelling sideways (kept in 3/4, never full profile/back). */
 const TRAVEL_YAW = 0.95;
+/** Seconds of complete stillness before the render loop parks itself. */
+const IDLE_PARK_SECONDS = 2.5;
 
 interface MascotRigProps {
   readonly controlRef: RefObject<MascotControl>;
   readonly wireframe: boolean;
+  readonly onReady?: () => void;
 }
 
-function MascotRig({ controlRef, wireframe }: MascotRigProps) {
+function MascotRig({ controlRef, wireframe, onReady }: MascotRigProps) {
   const { scene, animations } = useLoader(GLTFLoader, MODEL_PATH);
   const group = useRef<THREE.Group>(null);
+  const invalidate = useThree((state) => state.invalidate);
   const mixer = useMemo(() => new THREE.AnimationMixer(scene), [scene]);
   const actions = useMemo(() => {
     const map = new Map<string, THREE.AnimationAction>();
     for (const clip of animations) {
+      const isClamp = CLAMP_CLIPS.includes(clip.name as MascotClipName);
       const action = mixer.clipAction(clip);
-      action.setLoop(
-        CLAMP_CLIPS.includes(clip.name as MascotClipName)
-          ? THREE.LoopOnce
-          : THREE.LoopRepeat,
-        Infinity,
-      );
-      action.clampWhenFinished = CLAMP_CLIPS.includes(
-        clip.name as MascotClipName,
-      );
+      action.setLoop(isClamp ? THREE.LoopOnce : THREE.LoopRepeat, Infinity);
+      action.clampWhenFinished = isClamp;
       action.enabled = true;
       map.set(clip.name, action);
     }
     return map;
   }, [animations, mixer]);
   const activeClip = useRef<string>("Idle");
+  const stillFor = useRef(0);
+
+  useEffect(() => {
+    const control = controlRef.current;
+    control.invalidate = invalidate;
+    const resume = (): void => { if (!document.hidden) invalidate(); };
+    document.addEventListener("visibilitychange", resume);
+    return () => {
+      document.removeEventListener("visibilitychange", resume);
+      if (control.invalidate === invalidate) delete control.invalidate;
+    };
+  }, [controlRef, invalidate]);
 
   useEffect(() => {
     actions.get("Idle")?.reset().setEffectiveWeight(1).play();
+    onReady?.();
     return () => {
       mixer.stopAllAction();
     };
+    // onReady is a stable-enough notification; run once per scene.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [actions, mixer]);
 
   useEffect(() => {
@@ -73,6 +85,8 @@ function MascotRig({ controlRef, wireframe }: MascotRigProps) {
         actions.get(activeClip.current)?.fadeOut(CLIP_FADE_SECONDS);
         activeClip.current = control.clip;
       }
+      // Any real action wakes the loop back up.
+      stillFor.current = 0;
     }
 
     const targetYaw =
@@ -84,6 +98,12 @@ function MascotRig({ controlRef, wireframe }: MascotRigProps) {
       delta,
     );
     mixer.update(Math.min(delta, 0.05));
+
+    // Park the canvas while the page is idle: the mascot holds its pose
+    // and costs nothing until the scroll controller asks for motion again.
+    const isStill = control.clip === "Idle" && control.heading === 0;
+    stillFor.current = isStill ? stillFor.current + Math.min(delta, 0.05) : 0;
+    if (stillFor.current < IDLE_PARK_SECONDS) invalidate();
   });
 
   return (
@@ -96,14 +116,17 @@ function MascotRig({ controlRef, wireframe }: MascotRigProps) {
 interface MascotCanvasProps {
   readonly controlRef: RefObject<MascotControl>;
   readonly wireframe?: boolean;
+  readonly onReady?: () => void;
 }
 
 export default function MascotCanvas({
   controlRef,
   wireframe = false,
+  onReady,
 }: MascotCanvasProps) {
   return (
     <Canvas
+      frameloop={onReady ? "demand" : "always"}
       dpr={[1, 1.5]}
       camera={{ position: [0, 0.78, 3.0], fov: 33 }}
       gl={{ alpha: true, antialias: true, powerPreference: "high-performance" }}
@@ -114,7 +137,7 @@ export default function MascotCanvas({
       <directionalLight position={[2.2, 3.2, 2.6]} intensity={1.9} />
       <directionalLight position={[-2.4, 1.4, 1.8]} intensity={0.55} />
       <Suspense fallback={null}>
-        <MascotRig controlRef={controlRef} wireframe={wireframe} />
+        <MascotRig controlRef={controlRef} wireframe={wireframe} onReady={onReady} />
       </Suspense>
     </Canvas>
   );

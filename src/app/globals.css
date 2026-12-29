@@ -12,7 +12,13 @@
   --color-card: #fffefa;
   --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, "SF Mono", monospace;
-  --font-display: "Instrument Serif", Georgia, "Times New Roman", serif;
+  --font-display: var(--font-instrument-serif), Georgia, "Times New Roman", serif;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
 }
 
 body {
@@ -20,4 +26,51 @@ body {
   color: var(--color-ink);
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+html:has(dialog[open]) { overflow: hidden; }
+:focus-visible { outline: 2px solid var(--color-forest); outline-offset: 3px; }
+:is(a, button, summary) { scroll-margin-block: 5rem; }
+h1, h2, h3 { text-wrap: balance; }
+
+::selection {
+  background-color: var(--color-forest);
+  color: var(--color-paper);
+}
+
+/* Subtle editorial column hairlines behind the hero. */
+.bg-column-lines {
+  background-image: linear-gradient(
+    to right,
+    rgba(25, 28, 25, 0.055) 1px,
+    transparent 1px
+  );
+  background-size: 120px 100%;
+}
+
+/* 2D mascot travel bob (only used by the moving fallback; never under reduced motion). */
+@keyframes mascot-bob {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(-6px);
+  }
+}
+.mascot-bob {
+  animation: mascot-bob 0.45s ease-in-out infinite alternate;
+}
+
+/*
+ * Static mascot in the hero (reduced motion / no-JS placement).
+ * Hidden by default; the travelling journey owns the mascot otherwise.
+ */
+@media (prefers-reduced-motion: reduce) {
+  .mascot-static-hero {
+    display: block !important;
+  }
+  .mascot-bob {
+    animation: none;
+  }
 }
