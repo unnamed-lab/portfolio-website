@@ -36,5 +36,12 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
+# testing artifacts
+.playwright-mcp/
+playwright-report/
+test-results/
+.superpowers/
+*.blend1
+
 # files
 package-lock.json
