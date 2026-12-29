@@ -49,7 +49,7 @@ def make_mat(name, hexstr, rough=0.62):
 MAT = {
     "skin": make_mat("Skin", "#8C5B3F", 0.58),
     "skin_dark": make_mat("SkinDark", "#7E4F30", 0.6),
-    "hair": make_mat("Hair", "#141416", 0.52),
+    "hair": make_mat("Hair", "#141416", 0.62),
     "shirt": make_mat("ShirtBlue", "#52A9C3", 0.72),
     "white": make_mat("White", "#F4F2EC", 0.7),
     "collar": make_mat("CollarWhite", "#DDEDF0", 0.72),
@@ -219,14 +219,14 @@ for s in ("L", "R"):
 
 # ---------------------------------------------------------------- body geometry
 HEAD_C = Vector((0, 0, 1.04))
-HEAD_R = Vector((0.22, 0.19, 0.205))
+HEAD_R = Vector((0.20, 0.185, 0.205))
 
 def head_deform(u):
     p = Vector((HEAD_C.x + u.x * HEAD_R.x, HEAD_C.y + u.y * HEAD_R.y,
                 HEAD_C.z + u.z * HEAD_R.z))
     if u.z < 0.05:
         t = smoothstep((-u.z + 0.05) / 0.95)
-        f = 1.0 - 0.18 * t
+        f = 1.0 - 0.22 * t
         p.x *= f
         p.y = HEAD_C.y + (p.y - HEAD_C.y) * (1.0 - 0.18 * t)
     # gentle chin flatten
@@ -240,19 +240,19 @@ tube_mesh("Neck", (0, 0, 0.80), (0, 0, 0.95), 0.055, 0.05, MAT["skin"], seg=18, 
 
 # ears
 for s, sx in (("L", 1), ("R", -1)):
-    sphere_mesh(f"Ear.{s}", (sx * 0.213, 0.012, 1.008), (0.034, 0.042, 0.056),
+    sphere_mesh(f"Ear.{s}", (sx * 0.200, 0.012, 1.000), (0.040, 0.048, 0.058),
                 MAT["skin"], seg=18, rings=12)
-    sphere_mesh(f"EarInner.{s}", (sx * 0.233, 0.0, 1.010), (0.014, 0.026, 0.034),
+    sphere_mesh(f"EarInner.{s}", (sx * 0.219, 0.0, 1.002), (0.016, 0.030, 0.040),
                 MAT["skin_dark"], seg=14, rings=10)
 
 # hair cap with straight low hairline
 def hair_keep(d):
     front = smoothstep((-d.y + 0.25) / 0.9)
-    thresh = -0.62 + (0.30 + 0.62) * front
+    thresh = -0.62 + (0.26 + 0.62) * front
     return d.z > thresh
 
 HAIR_C = Vector((0, 0.014, 1.065))
-HAIR_R = Vector((0.233, 0.203, 0.21))
+HAIR_R = Vector((0.22, 0.195, 0.21))
 
 def hair_deform(u):
     p = Vector((HAIR_C.x + u.x * HAIR_R.x, HAIR_C.y + u.y * HAIR_R.y,
@@ -263,7 +263,7 @@ def hair_deform(u):
         p.z = HAIR_C.z + (p.z - HAIR_C.z) * 0.90
     # tuck the bottom edge slightly toward the scalp
     front = smoothstep((-u.y + 0.25) / 0.9)
-    thresh = -0.62 + 0.92 * front
+    thresh = -0.62 + 0.88 * front
     t = (u.z - thresh)
     if t < 0.12:
         k = 0.965 + 0.035 * max(0.0, t) / 0.12
@@ -301,38 +301,45 @@ def orient_from_normal(normal):
 
 eye_groups = {}
 for s, sx in (("L", 1), ("R", -1)):
-    edir = Vector((sx * 0.36, -0.90, 0.02)).normalized()
+    edir = Vector((sx * 0.36, -0.90, -0.16)).normalized()
     cpos, nrm = face_point(edir, origin_offset=-0.004)
     rot = orient_from_normal(nrm)
-    # white of eye (tall oval, anime proportion); iris covers most of it
-    sphere_mesh(f"EyeWhite.{s}", cpos, (0.050, 0.020, 0.062), MAT["eye_white"],
+    # white of eye (tall oval, flattened top); iris fills almost all of it,
+    # as in the reference (white shows only as a thin crescent)
+    def white_deform(u, C=cpos):
+        p = Vector((C.x + u.x * 0.052, C.y + u.y * 0.020, C.z + u.z * 0.062))
+        if u.z > 0.55:
+            p.z = C.z + (p.z - C.z) * 0.82
+            p.x = C.x + (p.x - C.x) * 1.04
+        return p
+    sphere_mesh(f"EyeWhite.{s}", cpos, (0.052, 0.020, 0.062), MAT["eye_white"],
+                seg=22, rings=16, rot=rot, deform=white_deform)
+    ipos = cpos + nrm * 0.014 + Vector((-sx * 0.009, 0, 0))
+    sphere_mesh(f"Iris.{s}", ipos, (0.051, 0.016, 0.061), MAT["iris"],
                 seg=22, rings=16, rot=rot)
-    ipos = cpos + nrm * 0.013
-    sphere_mesh(f"Iris.{s}", ipos, (0.044, 0.015, 0.056), MAT["iris"],
-                seg=22, rings=16, rot=rot)
-    ppos = cpos + nrm * 0.020
-    sphere_mesh(f"Pupil.{s}", ppos, (0.024, 0.010, 0.034), MAT["pupil"],
+    ppos = cpos + nrm * 0.021 + Vector((-sx * 0.009, 0, -0.003))
+    sphere_mesh(f"Pupil.{s}", ppos, (0.023, 0.010, 0.032), MAT["pupil"],
                 seg=18, rings=12, rot=rot)
-    hpos = ppos + nrm * 0.006 + Vector((-sx * 0.011, 0, 0.014))
-    sphere_mesh(f"Highlight.{s}", hpos, (0.0095, 0.006, 0.0095), MAT["highlight"],
+    hpos = ppos + nrm * 0.006 + Vector((-sx * 0.012, 0, 0.015))
+    sphere_mesh(f"Highlight.{s}", hpos, (0.0105, 0.006, 0.0105), MAT["highlight"],
                 seg=12, rings=8, rot=rot)
     eye_groups[s] = cpos
     # brow: short curved dash above eye
-    bdir = Vector((sx * 0.37, -0.86, 0.32)).normalized()
+    bdir = Vector((sx * 0.37, -0.87, 0.21)).normalized()
     bpos, bnrm = face_point(bdir, origin_offset=0.004)
-    brot = orient_from_normal(bnrm) @ Matrix.Rotation(math.radians(-sx * 7), 4, "Z")
-    sphere_mesh(f"Brow.{s}", bpos, (0.046, 0.011, 0.014), MAT["brow"],
+    brot = orient_from_normal(bnrm) @ Matrix.Rotation(math.radians(-sx * 3), 4, "Z")
+    sphere_mesh(f"Brow.{s}", bpos, (0.052, 0.012, 0.014), MAT["brow"],
                 seg=18, rings=10, rot=brot)
 
 # nose + mouth
-npos, nnrm = face_point(Vector((0.05, -1, -0.30)), origin_offset=0.001)
+npos, nnrm = face_point(Vector((0.05, -1, -0.38)), origin_offset=0.001)
 sphere_mesh("Nose", npos, (0.012, 0.010, 0.016), MAT["skin_dark"], seg=14, rings=10,
             rot=orient_from_normal(nnrm))
-mpos, mnrm = face_point(Vector((-0.08, -0.94, -0.52)), origin_offset=-0.002)
-mrot = orient_from_normal(mnrm)
-sphere_mesh("Mouth", mpos, (0.034, 0.010, 0.014), MAT["mouth"], seg=18, rings=12, rot=mrot)
-tpos = mpos + mnrm * 0.004 + Vector((0, 0, 0.004))
-sphere_mesh("Teeth", tpos, (0.023, 0.007, 0.009), MAT["teeth"], seg=16, rings=10, rot=mrot)
+mpos, mnrm = face_point(Vector((-0.08, -0.92, -0.62)), origin_offset=-0.002)
+mrot = orient_from_normal(mnrm) @ Matrix.Rotation(math.radians(-14), 4, "Z")
+sphere_mesh("Mouth", mpos, (0.046, 0.013, 0.021), MAT["mouth"], seg=18, rings=12, rot=mrot)
+tpos = mpos + mnrm * 0.008 + Vector((0, 0, 0.006))
+sphere_mesh("Teeth", tpos, (0.030, 0.009, 0.012), MAT["teeth"], seg=16, rings=10, rot=mrot)
 
 head_eval.to_mesh_clear()
 
@@ -342,19 +349,23 @@ for s in ("L", "R"):
     J[f"eye.{s}"] = ((c.x, c.y, c.z), (c.x, c.y, c.z + 0.05))
 
 # ---------------------------------------------------------------- torso & clothing
-def torso_deform(center, radii, taper=0.12):
+def torso_deform(center, radii, taper=0.12, hem_z=None):
     C, R = Vector(center), Vector(radii)
     def f(u):
         s = 1.0 - taper * max(0.0, -u.z) + 0.05 * math.sin(math.pi * (u.z * 0.5 + 0.5))
-        return Vector((C.x + u.x * R.x * s, C.y + u.y * R.y * s, C.z + u.z * R.z))
+        p = Vector((C.x + u.x * R.x * s, C.y + u.y * R.y * s, C.z + u.z * R.z))
+        if hem_z is not None and p.z < hem_z:
+            p.z = hem_z + (p.z - hem_z) * 0.25
+        return p
     return f
 
-sphere_mesh("Tee", (0, 0, 0.70), (0.148, 0.105, 0.19), MAT["white"],
-            seg=28, rings=20, deform=torso_deform((0, 0, 0.70), (0.148, 0.105, 0.19)))
+sphere_mesh("Tee", (0, 0, 0.705), (0.148, 0.105, 0.21), MAT["white"],
+            seg=28, rings=20,
+            deform=torso_deform((0, 0, 0.705), (0.148, 0.105, 0.21), hem_z=0.53))
 
 def shirt_keep(d):
     if d.y < -0.42:
-        halfw = 0.30 + 0.20 * (1.0 - (d.z + 1.0) / 2.0)
+        halfw = 0.24 + 0.14 * (1.0 - (d.z + 1.0) / 2.0)
         if abs(d.x) < halfw:
             return False
     return True
@@ -385,13 +396,42 @@ def collar_mesh():
             c2 = ((i + 1) % seg) * tube_seg + (j + 1) % tube_seg
             d2 = ((i + 1) % seg) * tube_seg + j
             faces.append((a, b, c2, d2))
+    # shirt collar has no band across the throat in the reference: keep back/sides only
+    faces = [f for f in faces
+             if sum(verts[i].y for i in f) / len(f) > -0.035]
     return add_mesh("Collar", verts, faces, MAT["collar"], center=(0, 0, 0.86))
 
+def shirt_hem_rim():
+    """Straight elliptical hem band (reference hem is straight across the hips,
+    unlike the sphere's tapered pole). Front wedge omitted like the shirt shell."""
+    seg, rings = 36, 3
+    verts, faces = [], []
+    levels = [(0.502, 0.150, 0.108), (0.555, 0.154, 0.111), (0.625, 0.160, 0.115)]
+    for (z, rx, ry) in levels:
+        for i in range(seg):
+            th = 2 * math.pi * i / seg
+            verts.append(Vector((rx * math.cos(th), 0.004 + ry * math.sin(th), z)))
+    for ir in range(rings - 1):
+        for i in range(seg):
+            a = ir * seg + i; b = ir * seg + (i + 1) % seg
+            c = (ir + 1) * seg + (i + 1) % seg; d = (ir + 1) * seg + i
+            faces.append((a, b, c, d))
+    faces = [f for f in faces
+             if not (sum(verts[i].y for i in f) / len(f) < -0.05
+                     and abs(sum(verts[i].x for i in f) / len(f)) < 0.075)]
+    return add_mesh("ShirtHem", verts, faces, MAT["shirt"], center=(0, 0, 0.56))
+
+shirt_hem_rim()
 collar_mesh()
 for s, sx in (("L", 1), ("R", -1)):
-    rot = Matrix.Rotation(math.radians(sx * 24), 4, "Z") @ Matrix.Rotation(math.radians(18), 4, "X")
-    sphere_mesh(f"CollarFlap.{s}", (sx * 0.055, -0.080, 0.832), (0.030, 0.011, 0.042),
-                MAT["collar"], seg=16, rings=12, rot=rot)
+    # collar point: tapered tube from neck down the chest, flattened front-back
+    flap = tube_mesh(f"CollarFlap.{s}",
+                     (sx * 0.056, -0.088, 0.872), (sx * 0.084, -0.110, 0.772),
+                     0.034, 0.007, MAT["collar"], seg=14, rings=4,
+                     profile=lambda t: 1.0 - 0.25 * t)
+    for v in flap.data.vertices:
+        v.co.y = -0.098 + (v.co.y + 0.098) * 0.45
+    flap.data.update()
 
 # pelvis / trousers
 def boxify(u, radii, center, power=0.62):
@@ -401,8 +441,8 @@ def boxify(u, radii, center, power=0.62):
                 math.copysign(abs(u.z) ** power, u.z)))
     return Vector((C.x + p.x * R.x, C.y + p.y * R.y, C.z + p.z * R.z))
 
-sphere_mesh("Pelvis", (0, 0, 0.585), (0.160, 0.115, 0.090), MAT["trousers"],
-            seg=26, rings=18, deform=lambda u: boxify(u, (0.160, 0.115, 0.090), (0, 0, 0.585), 0.55))
+sphere_mesh("Pelvis", (0, 0, 0.60), (0.162, 0.105, 0.080), MAT["trousers"],
+            seg=26, rings=18, deform=lambda u: boxify(u, (0.162, 0.105, 0.080), (0, 0, 0.60), 0.55))
 
 for s, sx in (("L", 1), ("R", -1)):
     hip = J[f"thigh.{s}"]
@@ -410,49 +450,49 @@ for s, sx in (("L", 1), ("R", -1)):
     sphere_mesh(f"ThighCloth.{s}", Vector(hip[0]).lerp(Vector(knee[0]), 0.5),
                 (0.001, 0.001, 0.001), MAT["trousers"], seg=4, rings=2)  # placeholder removed below
     bpy.data.objects.remove(bpy.data.objects[f"ThighCloth.{s}"], do_unlink=True)
-    tube_mesh(f"Thigh.{s}", (sx * 0.085, 0, 0.56), (sx * 0.092, 0, 0.30), 0.088, 0.076,
+    tube_mesh(f"Thigh.{s}", (sx * 0.085, 0, 0.56), (sx * 0.092, 0, 0.30), 0.105, 0.090,
               MAT["trousers"], seg=22, rings=6,
               profile=lambda t: 1.0 + 0.10 * math.sin(math.pi * t))
-    tube_mesh(f"ShinCloth.{s}", (sx * 0.092, 0, 0.30), (sx * 0.092, 0, 0.135), 0.076, 0.067,
+    tube_mesh(f"ShinCloth.{s}", (sx * 0.092, 0, 0.30), (sx * 0.092, 0, 0.115), 0.090, 0.076,
               MAT["trousers"], seg=22, rings=6,
               profile=lambda t: 1.0 - 0.05 * t + 0.06 * math.sin(math.pi * t))
-    tube_mesh(f"TrouserCuff.{s}", (sx * 0.092, 0, 0.155), (sx * 0.092, 0, 0.115), 0.070, 0.068,
+    tube_mesh(f"TrouserCuff.{s}", (sx * 0.092, 0, 0.175), (sx * 0.092, 0, 0.135), 0.076, 0.074,
               MAT["trousers"], seg=22, rings=2)
     # shoe: black upper + pale sole (foot points -Y)
     def shoe_deform(u, cx=sx * 0.092):
-        p = boxify(u, (0.054, 0.102, 0.040), (cx, -0.045, 0.046), 0.55)
-        if p.z < 0.014:
-            p.z = 0.014 + (p.z - 0.014) * 0.15
+        p = boxify(u, (0.056, 0.112, 0.046), (cx, -0.052, 0.056), 0.55)
+        if p.z < 0.020:
+            p.z = 0.020 + (p.z - 0.020) * 0.15
         return p
-    sphere_mesh(f"Shoe.{s}", (sx * 0.092, -0.045, 0.046), (0.054, 0.102, 0.040),
+    sphere_mesh(f"Shoe.{s}", (sx * 0.092, -0.052, 0.056), (0.056, 0.112, 0.046),
                 MAT["shoe"], seg=24, rings=16, deform=shoe_deform)
     def sole_deform(u, cx=sx * 0.092):
-        p = boxify(u, (0.058, 0.106, 0.015), (cx, -0.045, 0.016), 0.55)
+        p = boxify(u, (0.060, 0.116, 0.018), (cx, -0.052, 0.020), 0.55)
         if p.z < 0.003:
             p.z = 0.003
         return p
-    sphere_mesh(f"Sole.{s}", (sx * 0.092, -0.045, 0.016), (0.058, 0.106, 0.015),
+    sphere_mesh(f"Sole.{s}", (sx * 0.092, -0.052, 0.020), (0.060, 0.116, 0.018),
                 MAT["sole"], seg=24, rings=12, deform=sole_deform)
 
 # arms: skin under short blue sleeves with white rolled cuffs
 for s, sx in (("L", 1), ("R", -1)):
     sh = Vector(J[f"upperarm.{s}"][0]); el = Vector(J[f"upperarm.{s}"][1])
     wr = Vector(J[f"forearm.{s}"][1]); hd = Vector(J[f"hand.{s}"][1])
-    sleeve_end = sh.lerp(el, 0.58)
+    sleeve_end = sh.lerp(el, 0.50)
     tube_mesh(f"Sleeve.{s}", sh - (el - sh).normalized() * 0.01, sleeve_end,
-              0.066, 0.060, MAT["shirt"], seg=20, rings=4,
+              0.070, 0.064, MAT["shirt"], seg=20, rings=4,
               profile=lambda t: 1.0 + 0.06 * math.sin(math.pi * t))
-    cuff_end = sh.lerp(el, 0.70)
-    tube_mesh(f"Cuff.{s}", sleeve_end, cuff_end, 0.064, 0.062, MAT["collar"],
-              seg=20, rings=3, profile=lambda t: 1.0 + 0.10 * math.sin(math.pi * t))
-    tube_mesh(f"UpperArmSkin.{s}", sleeve_end, el, 0.046, 0.040, MAT["skin"], seg=18, rings=4)
-    tube_mesh(f"Forearm.{s}", el, wr, 0.040, 0.034, MAT["skin"], seg=18, rings=4,
+    cuff_end = sh.lerp(el, 0.74)
+    tube_mesh(f"Cuff.{s}", sleeve_end, cuff_end, 0.072, 0.070, MAT["collar"],
+              seg=20, rings=3, profile=lambda t: 1.0 + 0.18 * math.sin(math.pi * t))
+    tube_mesh(f"UpperArmSkin.{s}", sleeve_end, el, 0.050, 0.043, MAT["skin"], seg=18, rings=4)
+    tube_mesh(f"Forearm.{s}", el, wr, 0.043, 0.036, MAT["skin"], seg=18, rings=4,
               profile=lambda t: 1.0 + 0.08 * math.sin(math.pi * t * 0.7))
     # hand: flattened ball + thumb bump
     hc = wr.lerp(hd, 0.45)
-    sphere_mesh(f"Hand.{s}", hc, (0.040, 0.046, 0.055), MAT["skin"], seg=20, rings=14,
-                deform=lambda u, C=hc: Vector((C.x + u.x * 0.040, C.y + u.y * 0.046,
-                                                C.z + u.z * 0.055 - 0.008 * max(0.0, -u.x * u.y))))
+    sphere_mesh(f"Hand.{s}", hc, (0.043, 0.049, 0.058), MAT["skin"], seg=20, rings=14,
+                deform=lambda u, C=hc: Vector((C.x + u.x * 0.043, C.y + u.y * 0.049,
+                                                C.z + u.z * 0.058 - 0.008 * max(0.0, -u.x * u.y))))
     thumb_c = hc + Vector((-sx * 0.030, -0.030, -0.018))
     sphere_mesh(f"Thumb.{s}", thumb_c, (0.016, 0.020, 0.026), MAT["skin"], seg=14, rings=10)
 
@@ -521,7 +561,7 @@ for ob in list(scene.objects):
         # arms raise with distance-based weights)
         TORSO_BONES = {"hips", "spine", "chest", "neck", "shoulder.L", "shoulder.R"}
         allowed = None
-        if ob.name in ("Shirt", "Tee", "Pelvis"):
+        if ob.name in ("Shirt", "ShirtHem", "Tee", "Pelvis"):
             allowed = TORSO_BONES
         elif ob.name.startswith("Collar"):
             allowed = {"chest", "neck", "head"}
