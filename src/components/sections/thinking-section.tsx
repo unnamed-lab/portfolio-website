@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Section, SectionHeading } from "@/components/layout/section-shell";
 import ProjectVisual from "@/components/projects/project-visual";
+import Reveal from "@/components/motion/reveal";
 import { caseStudies } from "@/content/projects";
 
 const NOTES = [
@@ -50,7 +51,9 @@ export default function ThinkingSection(): React.JSX.Element {
           <p className="mt-4 max-w-prose leading-relaxed text-muted">That moves responsibility to the gateway. The part I care about most is where the address becomes readable: inside the protected environment that prepares the email.</p>
           <Link className="mt-4 inline-flex min-h-11 items-center text-forest underline underline-offset-4" href="/work/herald-protocol">Read the Herald case study</Link>
         </div>
-        <ProjectVisual kind="herald" media="diagram" title="Herald notification flow" alt="An app sends a request through the SDK. The gateway uses the registry and delivers the alert off chain." />
+        <Reveal>
+          <ProjectVisual kind="herald" media="diagram" title="Herald notification flow" alt="An app sends a request through the SDK. The gateway uses the registry and delivers the alert off chain." />
+        </Reveal>
       </div>
       <div className="mt-10 divide-y divide-rule border-y border-rule">
         {NOTES.map(({ slug, question, reasoning, approach }) => {

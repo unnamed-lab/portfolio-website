@@ -1,4 +1,5 @@
 import { crossesDivider, sampleJourney, type Anchor, type MascotClipName } from "./mascot-waypoints";
+import type { Lens } from './paper-path';
 
 /**
  * Mutable control channel between the scroll controller (writer) and the
@@ -6,6 +7,8 @@ import { crossesDivider, sampleJourney, type Anchor, type MascotClipName } from 
  * on every scroll/animation frame.
  */
 export interface MascotControl {
+  lens?: Lens & { reach: number };
+  phase?: number;
   invalidate?: () => void;
   /** Once the rig is mounted, release gestures on the mixer's final frame. */
   onFinished?: () => void;

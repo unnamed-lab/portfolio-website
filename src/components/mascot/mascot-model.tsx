@@ -6,6 +6,7 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { clone } from "three/addons/utils/SkeletonUtils.js";
 import * as THREE from "three";
 import type { MascotControl } from "./mascot-control";
+import { framePerspectiveCamera, paperGeometry, trackFrame } from './paper-path';
 
 const MODEL_PATH = "/models/mascot.glb";
 const CLIP_FADE_SECONDS = 0.13;
@@ -95,7 +96,7 @@ function MascotRig({ controlRef, wireframe, onReady }: MascotRigProps) {
     });
   }, [scene, wireframe]);
 
-  useFrame((_, delta) => {
+  useFrame(({camera,size,gl}, delta) => {
     const control = controlRef.current;
     if (!group.current || document.hidden || control.hidden || !visible.current) return;
 
@@ -113,7 +114,8 @@ function MascotRig({ controlRef, wireframe, onReady }: MascotRigProps) {
       idleSince.current = performance.now();
     }
 
-    const dt = Math.min(delta, .05);
+    // Do not spend the parked interval on the first frame of a new gesture.
+    const dt = Math.min(delta, canvas.dataset.active==='false' ? .033 : .1);
     const stride = control.clip === "Run" || control.clip === "Walk";
     const current = actions.get(control.clip);
     if (blend.current > 0) {
@@ -131,22 +133,60 @@ function MascotRig({ controlRef, wireframe, onReady }: MascotRigProps) {
       current.timeScale = stride ? control.speed ?? 1 : 1;
     }
     const yaw = stride || control.scrub !== undefined ? TRAVEL_YAW : control.clip === "Idle" ? .32 : .58;
-    const targetYaw = control.heading * yaw + (control.manualYaw ?? 0);
-    group.current.rotation.y = THREE.MathUtils.damp(
+    let targetYaw = control.heading * yaw + (control.manualYaw ?? 0);
+    const lens=control.lens;
+    let lensHandled=false;
+    let orientationDelta=0;
+    if(lens && camera instanceof THREE.PerspectiveCamera){
+      lensHandled=true;
+      framePerspectiveCamera(camera,lens,size.width,size.height);
+      const frame=trackFrame(lens.distance);
+      group.current.position.copy(frame.point);
+      const facing = (stride || control.scrub !== undefined)
+        ? frame.tangent.clone().multiplyScalar(control.heading===1?-1:1)
+        : camera.position.clone().sub(frame.point).setY(0);
+      if(!stride && control.scrub === undefined){
+        if(facing.lengthSq()<1e-6) facing.copy(frame.tangent);
+        facing.normalize().applyAxisAngle(frame.up, control.clip==="Idle" && lens.distance<.1 ? 0 : control.clip==="Idle" ? -.38 : -.18);
+      }
+      facing.normalize();
+      const side = new THREE.Vector3().crossVectors(new THREE.Vector3(0,1,0), facing).normalize();
+      const surfaceUp = new THREE.Vector3().crossVectors(facing, side).normalize();
+      const targetQuaternion = new THREE.Quaternion().setFromRotationMatrix(
+        new THREE.Matrix4().makeBasis(side, surfaceUp, facing),
+      );
+      const travelLocked = stride || control.scrub !== undefined;
+      group.current.quaternion.slerp(targetQuaternion, travelLocked ? 1 : 1-Math.exp(-10*dt));
+      orientationDelta=group.current.quaternion.angleTo(targetQuaternion);
+      targetYaw=Math.atan2(facing.x,facing.z);
+      if(stride && current){
+        current.paused=true;
+        current.time=(control.phase??0)*current.getClip().duration;
+      }
+      canvas.setAttribute('data-distance',lens.distance.toFixed(4));
+      if(gl.info.render.calls && !canvas.dataset.draws){
+        canvas.setAttribute('data-draws',String(gl.info.render.calls));
+        canvas.setAttribute('data-triangles',String(gl.info.render.triangles));
+      }
+    }
+    if(!lensHandled) group.current.rotation.y = THREE.MathUtils.damp(
       group.current.rotation.y,
       targetYaw,
       12,
       dt,
     );
-    mixer.update(dt);
+    // One-shots use visible time after their first frame. A low presentation
+    // rate must not stretch a one-second reaction into a multi-second hold.
+    const timed = control.onFinished && control.scrub === undefined && blend.current <= 0;
+    mixer.update(timed ? Math.min(delta, .5) : dt);
 
     // Park the canvas while the page is idle: the mascot holds its pose
     // and costs nothing until the scroll controller asks for motion again.
     // The mixer clamps long frames, but parking must not require 64 GPU frames.
     const resting = control.clip === "Idle" &&
       (reduced.matches || performance.now() - idleSince.current >= IDLE_PARK_SECONDS * 1000);
-    const active = (!resting && control.scrub === undefined) ||
-      blend.current > 0 || Math.abs(targetYaw-group.current.rotation.y) > .001;
+    const active = (!resting && control.scrub === undefined && !(stride && lens)) ||
+      blend.current > 0 || (lensHandled ? orientationDelta > .001 : Math.abs(targetYaw-group.current.rotation.y) > .001);
     if(canvas.dataset.clip!==activeClip.current) canvas.setAttribute('data-clip',activeClip.current);
     if(canvas.dataset.active!==String(active)) canvas.setAttribute('data-active',String(active));
     if(canvas.dataset.heading!==String(control.heading)) canvas.setAttribute('data-heading',String(control.heading));
@@ -161,6 +201,7 @@ function MascotRig({ controlRef, wireframe, onReady }: MascotRigProps) {
 }
 
 interface MascotCanvasProps {
+  readonly landscape?: boolean;
   readonly onLost?: () => void;
   readonly controlRef: RefObject<MascotControl>;
   readonly wireframe?: boolean;
@@ -176,7 +217,34 @@ function ContextWatcher({ onLost }: { onLost: () => void }): null {
   return null;
 }
 
+function Paper({controlRef}:{controlRef:RefObject<MascotControl>}) {
+  const compact=useThree(state=>state.size.width<920);
+  const geometry=useMemo(()=>paperGeometry(compact),[compact]);
+  const shadow=useRef<THREE.Group>(null);
+  const shadowMatrix=useMemo(()=>new THREE.Matrix4(),[]);
+  useEffect(()=>()=>geometry.dispose(),[geometry]);
+  useFrame(()=>{
+    const lens=controlRef.current.lens;
+    if(!shadow.current || !lens) return;
+    const frame=trackFrame(lens.distance);
+    shadow.current.position.copy(frame.point).addScaledVector(frame.up,.015);
+    shadow.current.quaternion.setFromRotationMatrix(shadowMatrix.makeBasis(frame.lateral,frame.up,frame.tangent));
+  });
+  return <>
+    <mesh geometry={geometry}><meshBasicMaterial vertexColors side={THREE.DoubleSide}/></mesh>
+    <group ref={shadow}>
+      <mesh rotation-x={-Math.PI/2}>
+      <planeGeometry args={[1.25,1.05]}/>
+      <shaderMaterial transparent depthWrite={false}
+        vertexShader="varying vec2 v; void main(){v=uv-.5;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }"
+        fragmentShader="varying vec2 v; void main(){gl_FragColor=vec4(.06,.18,.14,.34*exp(-19.*dot(v,v)));}"/>
+      </mesh>
+    </group>
+  </>;
+}
+
 export default function MascotCanvas({
+  landscape=false,
   controlRef,
   wireframe = false,
   onReady,
@@ -187,9 +255,9 @@ export default function MascotCanvas({
       frameloop="demand"
       resize={{ offsetSize: true }}
       flat
-      dpr={[1, 1.5]}
-      camera={{ position: [0, 0.90, 5], rotation:[0,0,0], fov: 23 }}
-      gl={{ alpha: true, antialias: true, powerPreference: "low-power" }}
+      dpr={landscape ? [1, 1.25] : [1, 1.5]}
+      camera={landscape ? { position: [0, 2.4, 10], fov: 46, near: .1, far: 180 } : { position: [0, 0.90, 5], rotation:[0,0,0], fov: 23 }}
+      gl={{ alpha: true, antialias: !landscape, powerPreference: "low-power" }}
       style={{ pointerEvents: "none" }}
       aria-hidden
     >
@@ -198,6 +266,7 @@ export default function MascotCanvas({
       <directionalLight position={[2.2, 3.2, 2.6]} intensity={1.9} />
       <directionalLight position={[-2.4, 1.4, 1.8]} intensity={0.55} />
       <Suspense fallback={null}>
+        {landscape && <Paper controlRef={controlRef}/>}
         <MascotRig controlRef={controlRef} wireframe={wireframe} onReady={onReady} />
       </Suspense>
     </Canvas>

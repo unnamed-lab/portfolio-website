@@ -1,17 +1,14 @@
 import { experience } from "@/content/experience";
 import { Section, SectionHeading } from "@/components/layout/section-shell";
-import Reveal from "@/components/motion/reveal";
 
 export default function ExperienceSection() {
   return (
     <Section id="about" className="border-b border-rule">
-      <Reveal>
         <SectionHeading
           index="03"
           title="Experience & background"
           tag="Selected roles"
         />
-      </Reveal>
 
       <ol>
         {experience.map((entry) => (

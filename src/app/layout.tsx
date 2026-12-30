@@ -64,8 +64,20 @@ const personSchema = {
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" data-scroll-behavior="smooth" className={`${GeistSans.variable} ${GeistMono.variable} ${instrumentSerif.variable}`}>
+    <html lang="en" data-scroll-behavior="smooth" suppressHydrationWarning className={`${GeistSans.variable} ${GeistMono.variable} ${instrumentSerif.variable}`}>
       <body id="top">
+        <script dangerouslySetInnerHTML={{ __html: `(() => {
+          if (location.pathname !== '/' || location.hash || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+          try {
+            if (sessionStorage.getItem('portfolio-entrance-seen')) return;
+            sessionStorage.setItem('portfolio-entrance-seen', '1');
+          } catch { /* Storage can be disabled; the entrance still finishes. */ }
+          const root = document.documentElement;
+          root.dataset.entranceState = 'loading';
+          const finish = () => { root.dataset.entranceState = 'complete'; };
+          addEventListener('keydown', finish, { once: true });
+          setTimeout(() => { if (root.dataset.entranceState === 'loading' && !root.dataset.entranceHydrated) finish(); }, 4000);
+        })();` }} />
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(personSchema) }}

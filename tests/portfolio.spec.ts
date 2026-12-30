@@ -91,10 +91,10 @@ test("#given small touch screens #when changing motion preferences #then only on
     await menu.tap();
     await page.getByRole("navigation", {name:"Mobile"}).getByText("Work").tap();
     await expect(page.locator("#work h2").first()).toBeInViewport();
-    await expect(page.locator("main > [aria-hidden=true] img")).toBeVisible();
+    await expect(page.locator(".mascot-journey img")).toBeVisible();
     await page.emulateMedia({reducedMotion:"reduce"});
     await expect(page.locator(".mascot-static-hero")).toBeVisible();
-    await expect(page.locator("main > [aria-hidden=true] img")).toBeHidden();
+    await expect(page.locator(".mascot-journey img")).toBeHidden();
   } finally { await page.close(); }
 });
 
@@ -102,9 +102,9 @@ test("#given no WebGL #when scrolling stops #then the fallback stops moving", as
   await page.emulateMedia({reducedMotion:"no-preference"});
   await page.addInitScript(() => Object.defineProperty(window, "WebGL2RenderingContext", {value:undefined}));
   await page.goto("/");
-  await expect(page.locator("main > [aria-hidden=true] img")).toBeVisible();
+  await expect(page.locator(".mascot-journey img")).toBeVisible();
   // A single wheel event can start and stop the animation between Playwright polls.
-  const fallback = page.locator("main > [aria-hidden=true]");
+  const fallback = page.locator(".mascot-journey");
   const started = await fallback.evaluateHandle((element) => {
     const observed = { bobbing: false };
     element.addEventListener("animationstart", (event) => {

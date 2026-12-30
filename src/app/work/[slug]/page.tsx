@@ -89,7 +89,7 @@ export default async function CaseStudyPage({ params }: PageProps) {
           All work
         </Link>
 
-        <header className="mt-8 max-w-3xl">
+        <header className="case-intro mt-8 max-w-3xl">
           <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-forest">
             {[project.role, project.status].filter(Boolean).join(" · ")}
           </p>

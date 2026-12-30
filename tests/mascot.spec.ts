@@ -5,7 +5,7 @@ test.describe("mascot cursor reaction", () => {
 
   test("reacts once on entry, ignores a drag, and cancels on scroll", async ({ page }) => {
     await page.goto("/", { waitUntil: "networkidle" });
-    const mascot = page.locator("main > [aria-hidden=true]");
+    const mascot = page.locator(".mascot-journey");
     await expect(mascot).toBeVisible();
     const canvas = mascot.locator('canvas');
     // The entrance translates the silhouette; aim at its resting position.
@@ -87,7 +87,7 @@ test.describe("mascot cursor reaction", () => {
   test('a missing model leaves a neutral poster and usable navigation',async ({page})=>{
     await page.route('**/models/mascot.glb',route=>route.abort());
     await page.goto('/');
-    const mascot = page.locator('main > [aria-hidden=true]');
+    const mascot = page.locator('.mascot-journey');
     await expect(mascot.locator('img')).toHaveAttribute('src','/models/mascot-front.webp');
     await expect(mascot.locator('canvas')).toHaveCount(0);
     await page.getByRole('navigation',{name:'Primary'}).getByText('Contact').click();

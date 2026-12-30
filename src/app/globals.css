@@ -1,5 +1,14 @@
 @import "tailwindcss";
 
+:root {
+  --motion-feedback: 160ms;
+  --motion-control: 220ms;
+  --motion-image: 380ms;
+  --motion-enter: 500ms;
+  --motion-step: 60ms;
+  --ease-editorial: cubic-bezier(.22, 1, .36, 1);
+}
+
 @theme {
   --color-paper: #f5f1e8;
   --color-paper-2: #ece6da;
@@ -16,9 +25,112 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  html {
+  body:has(aside[data-isolated="true"]) :is(main > section, header, footer) { visibility: hidden; }
+  /* Expose only the paper at the print edges. The buttons retain their full hit area. */
+  main:has(> [data-renderer="model"]) :is(#home figure, #work button:not(:focus-visible) [data-frame]) {
+    -webkit-mask-image: var(--paper-fold, none);
+    mask-image: var(--paper-fold, none);
+  }
+  /* An initial fragment must resolve before hydration and trigger refreshes.
+     Keep smooth travel for subsequent in-page links only. */
+  html[data-anchor-ready] {
     scroll-behavior: smooth;
   }
+}
+
+.portfolio-entrance { display: none; }
+.decode-word { display: inline-block; position: relative; }
+.decode-ghost { display: none; position: absolute; inset: 0; overflow: hidden; white-space: nowrap; pointer-events: none; user-select: none; -webkit-user-select: none; }
+
+@media (prefers-reduced-motion: no-preference) {
+  html[data-entrance-state="loading"] .portfolio-entrance,
+  html[data-entrance-state="revealing"] .portfolio-entrance {
+    display: grid;
+  }
+  .portfolio-entrance {
+    position: fixed;
+    inset: 0;
+    z-index: 90;
+    place-items: center;
+    overflow: hidden;
+    pointer-events: none;
+    color: var(--color-ink);
+    background: var(--color-paper);
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity var(--motion-control) ease-in, visibility var(--motion-control);
+  }
+  html[data-entrance-state="loading"] .portfolio-entrance { opacity: 1; visibility: visible; }
+  html[data-entrance-state="revealing"] #home .decode-real { color: transparent; }
+  html[data-entrance-state="revealing"] #home .decode-ghost { display: block; }
+  .entrance-visual { pointer-events: none; }
+  .entrance-plate { width: min(92vw, 840px); position: relative; }
+  .entrance-plate::before, .entrance-plate::after {
+    content: "";
+    position: absolute;
+    left: 0; right: 0;
+    height: 1px;
+    background: var(--color-rule);
+  }
+  .entrance-plate::before { top: 0; }
+  .entrance-plate::after { bottom: 0; }
+  .entrance-label, .entrance-caption { display: block; font-family: var(--font-mono); font-size: 12px; letter-spacing: .18em; }
+  .entrance-label { padding-top: 20px; color: var(--color-forest); }
+  .entrance-caption { padding-bottom: 20px; text-align: right; color: var(--color-muted); }
+  .entrance-stage { position: relative; }
+  .entrance-route { display: block; width: 100%; overflow: visible; }
+  .entrance-route path { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+  .entrance-route text { fill: var(--color-muted); font-family: var(--font-mono); font-size: 13px; letter-spacing: .1em; }
+  .entrance-marker { opacity: 0; }
+  .entrance-ground-shadow { fill: var(--color-forest-deep); opacity: 0; }
+  .entrance-ground-line { stroke: var(--color-rule); stroke-width: 1; }
+  .entrance-trail { stroke: var(--color-forest); stroke-width: 2.5; }
+  .entrance-arch { opacity: 0; }
+  .entrance-arch-outer { fill: var(--color-paper-2); stroke: var(--color-rule); stroke-width: 1; }
+  .entrance-arch-inner { fill: var(--color-forest-deep); }
+  .entrance-arch-rim { stroke: var(--color-forest); stroke-width: 1.5; opacity: .55; }
+  .entrance-mascot { position: absolute; left: -2%; top: 48%; width: clamp(48px, 10%, 84px); aspect-ratio: 2 / 3; pointer-events: none; }
+  .entrance-skip {
+    position: absolute;
+    right: max(1.25rem, env(safe-area-inset-right));
+    bottom: max(1.25rem, env(safe-area-inset-bottom));
+    min-height: 44px;
+    padding: .625rem 1.25rem;
+    border: 1px solid var(--color-forest);
+    border-radius: 999px;
+    background: var(--color-paper);
+    color: var(--color-forest);
+    font-family: var(--font-mono);
+    font-size: 12px;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+    pointer-events: auto;
+    transition: background-color var(--motion-feedback), color var(--motion-feedback);
+  }
+  .entrance-skip:hover { background: var(--color-forest); color: var(--color-paper); }
+}
+
+@media (max-width: 639px) and (prefers-reduced-motion: no-preference) {
+  .entrance-route text { font-size: 28px; letter-spacing: 0; }
+}
+
+.concept-patch::before {
+  content: "";
+  position: absolute;
+  top: -7px;
+  left: 50%;
+  width: 24px;
+  height: 12px;
+  background: var(--color-paper-2);
+  border: 1px solid var(--color-rule);
+  rotate: -9deg;
+  translate: -50% 0;
+}
+#home .concept-patch { position: absolute; z-index: 30; }
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .portrait-card, .concept-patch { transition: rotate var(--motion-image) var(--ease-editorial), translate var(--motion-image) var(--ease-editorial); }
+  .portrait-card:has(.portrait-image:is(:hover, :focus-visible)) { rotate: -.7deg; translate: 0 -3px; }
+  .concept-patch:has(button:is(:hover, :focus-visible)) { rotate: 4deg; translate: 0 -4px; }
 }
 
 body {
@@ -50,6 +162,77 @@ h1, h2, h3 { text-wrap: balance; }
 }
 
 #home figure { z-index: 20; }
+#navigation nav a[aria-current="location"] {
+  color: var(--color-forest);
+  text-decoration: underline;
+  text-underline-offset: .32em;
+}
+
+@keyframes editorial-entry {
+  from { opacity: .82; translate: 0 var(--entry-offset, 9px); }
+  to { opacity: 1; translate: 0 0; }
+}
+[data-film] {
+  pointer-events: none;
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.mascot-journey [data-film] {
+  width: 100%;
+  height: 100%;
+  -webkit-mask-image: linear-gradient(to bottom, transparent calc(var(--world-safe-top, 0px) - 24px), black var(--world-safe-top, 0px));
+  mask-image: linear-gradient(to bottom, transparent calc(var(--world-safe-top, 0px) - 24px), black var(--world-safe-top, 0px));
+}
+
+.mascot-poster::before {
+  content: "";
+  position: absolute;
+  width: var(--shelf);
+  left: 50%;
+  bottom: -2%;
+  height: 12%;
+  translate: -50% 0;
+  border-radius: 50%;
+  background: linear-gradient(var(--color-rule),var(--color-card) 75%,var(--color-forest) 80%,var(--color-rule) 94%);
+  mask-image: linear-gradient(to right, transparent, black 35% 65%, transparent);
+  box-shadow: 0 3px 3px #191c191a;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  #navigation > div:first-child, #mobile-menu, .case-intro, dialog[open], details[open] > :not(summary) {
+    --entry-offset: -5px;
+    animation: editorial-entry var(--motion-control) var(--ease-editorial);
+  }
+  #home h1, #home h1 + p, #home h1 + p + div a {
+    animation: editorial-entry var(--motion-enter) var(--ease-editorial) backwards;
+  }
+  #home h1 + p { animation-delay: var(--motion-step); }
+  #home h1 + p + div a { animation-delay: calc(2 * var(--motion-step)); }
+  #home figure, #home h1, #home p, #home a, main:has(.mascot-journey) > section:not(#home) > div, #contact, footer { position:relative; z-index:20; }
+  :is(a, button, summary) {
+    transition: color var(--motion-feedback), background-color var(--motion-feedback),
+      border-color var(--motion-feedback), text-decoration-color var(--motion-control);
+  }
+  :is(a, button) svg { transition: translate var(--motion-control) var(--ease-editorial), scale var(--motion-feedback); }
+  :is(a, button):active svg { scale: .9; }
+  :is(#home, #navigation) a.rounded-full:is(:hover, :focus-visible) svg { translate: 3px 0; }
+  #home a[href="#work"]:is(:hover, :focus-visible) svg { translate: 0 3px; }
+  :is(footer, #navigation) li a:is(:hover, :focus-visible) svg, footer a[href="#top"]:is(:hover, :focus-visible) svg { translate: 0 -2px; }
+  #contact button[data-state="copied"] svg { animation: editorial-entry var(--motion-control) var(--ease-editorial); }
+  [data-frame] { transition: border-color var(--motion-control), translate var(--motion-image) var(--ease-editorial); }
+  [data-frame] img { transition: scale var(--motion-image) var(--ease-editorial); }
+  :is(.project-entry, figure):has(:focus-visible) [data-frame] {
+    border-color: var(--color-forest);
+    translate: 0 -2px;
+  }
+  :is(.project-entry, figure):has(:focus-visible) [data-frame] img { scale: 1.012; }
+}
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  :is(.project-entry, figure):hover [data-frame] { translate: 0 -2px; border-color: var(--color-forest); }
+  :is(.project-entry, figure):hover [data-frame] img { scale: 1.012; }
+}
 
 /* 2D mascot travel bob (only used by the moving fallback; never under reduced motion). */
 @keyframes mascot-bob {
@@ -69,6 +252,11 @@ h1, h2, h3 { text-wrap: balance; }
  * Hidden by default; the travelling journey owns the mascot otherwise.
  */
 @media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    transition: none !important;
+    animation: none !important;
+    scroll-behavior: auto !important;
+  }
   .mascot-static-hero {
     display: block !important;
   }

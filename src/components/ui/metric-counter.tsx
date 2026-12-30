@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useRef } from "react";
+import { gsap, MOTION, useGSAP } from "@/components/motion/motion";
 
 /**
  * Counts up once when scrolled into view. The server-rendered text is the
@@ -15,38 +16,21 @@ export default function MetricCounter({
 }) {
   const ref = useRef<HTMLSpanElement>(null);
 
-  useEffect(() => {
+  useGSAP(() => {
     const el = ref.current;
     if (!el) return;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-
-    let raf = 0;
-    let started = false;
-    el.textContent = `0${suffix}`;
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (started || !entries.some((e) => e.isIntersecting)) return;
-        started = true;
-        observer.disconnect();
-        const duration = 1000;
-        const t0 = performance.now();
-        const tick = (now: number): void => {
-          const t = Math.min(1, (now - t0) / duration);
-          const eased = 1 - Math.pow(1 - t, 3);
-          el.textContent = `${Math.round(value * eased)}${suffix}`;
-          if (t < 1) raf = requestAnimationFrame(tick);
-        };
-        raf = requestAnimationFrame(tick);
-      },
-      { threshold: 0.4 },
-    );
-    observer.observe(el);
-    return () => {
-      observer.disconnect();
-      cancelAnimationFrame(raf);
-    };
-  }, [value, suffix]);
-
-  return <span ref={ref}>{`${value}${suffix}`}</span>;
+    const media = gsap.matchMedia();
+    media.add(MOTION.enabled, () => {
+      if (el.getBoundingClientRect().top < window.innerHeight) return;
+      const count = { current: 0 };
+      gsap.to(count, {
+        current: value, duration: MOTION.count, ease: "power2.out",
+        scrollTrigger: { trigger: el, start: "clamp(top 88%)", once: true },
+        onUpdate: () => { el.textContent = `${Math.round(count.current)}${suffix}`; },
+      });
+      return () => { el.textContent = `${value}${suffix}`; };
+    });
+    return () => media.revert();
+  }, { scope: ref, dependencies: [value, suffix], revertOnUpdate: true });
+  return <span ref={ref} role="img" aria-label={`${value}${suffix}`} className="tabular-nums">{`${value}${suffix}`}</span>;
 }

@@ -1,19 +1,22 @@
 import Link from "next/link";
 import { Section, SectionHeading } from "@/components/layout/section-shell";
 import ProjectVisual from "@/components/projects/project-visual";
+import Reveal from "@/components/motion/reveal";
 import { archiveProjects, featuredProjects, getCaseStudy, secondaryProjects, type CaseStudy } from "@/content/projects";
 
 function ProjectEntry({ project }: { project: CaseStudy }): React.JSX.Element {
   const diagram = project.media === "diagram";
   return (
-    <article className="min-w-0">
+    <article className="project-entry min-w-0">
+      <Reveal>
       <ProjectVisual kind={project.visual} title={project.title} alt={project.alt} media={project.media} />
-      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 border-t border-rule pt-4">
+      <div data-title className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 border-t border-rule pt-4">
         <h3 className={diagram ? "font-display text-3xl" : "font-display text-4xl md:text-5xl"}>
           <Link className="underline-offset-4 hover:text-forest hover:underline" href={`/work/${project.slug}`}>{project.title}</Link>
         </h3>
         <p className="text-sm text-muted">{project.status}</p>
       </div>
+      </Reveal>
       <p className="mt-3 max-w-prose leading-relaxed text-muted">{project.summary}</p>
       <div className="mt-2 flex flex-wrap gap-x-6 text-sm text-forest">
         <Link className="inline-flex min-h-11 items-center font-medium underline underline-offset-4" href={`/work/${project.slug}`} aria-label={`Read case study: ${project.title}`}>Read case study</Link>

@@ -20,10 +20,10 @@ export default function ProjectVisual({ kind, title, media, alt, className }: Vi
     <figure className="min-w-0">
       <button type="button" aria-haspopup="dialog" aria-label={`${action}: ${title}`} onClick={() => dialog.current?.showModal()}
         className="group block w-full cursor-zoom-in text-left">
-        <span className={cn("relative block overflow-hidden border border-rule bg-card", diagram ? "aspect-[16/9]" : "aspect-[3/2]", className)}>
+        <span data-frame={media} className={cn("relative z-20 block overflow-hidden border border-rule bg-card", diagram ? "aspect-[16/9]" : "aspect-[3/2]", className)}>
           <Image src={src} alt={alt} fill unoptimized={diagram}
             sizes={className ? "(max-width: 1360px) 100vw, 1280px" : "(max-width: 767px) 100vw, (max-width: 1360px) 50vw, 620px"}
-            className={cn("object-contain motion-safe:transition-transform motion-safe:duration-300 motion-safe:group-hover:scale-[1.015]", diagram && "p-[3%]")} />
+            className={cn("object-contain", diagram && "p-[3%]")} />
         </span>
         <span className="inline-flex min-h-11 items-center text-sm text-forest underline-offset-4 group-hover:underline group-focus-visible:underline">{action}</span>
       </button>

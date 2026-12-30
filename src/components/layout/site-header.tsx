@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
@@ -30,6 +31,8 @@ const MENU_CONTROL = "inline-flex min-h-11 min-w-11 items-center justify-center 
 
 export default function SiteHeader(): React.JSX.Element {
   const [scrolled, setScrolled] = useState(false);
+  const pathname = usePathname();
+  const [active, setActive] = useState("");
   // A fragment link works before hydration. Preserve a menu opened during the download.
   const fragmentOpen = useSyncExternalStore(
     subscribeToHash,
@@ -43,11 +46,36 @@ export default function SiteHeader(): React.JSX.Element {
   const firstLinkRef = useRef<HTMLAnchorElement>(null);
 
   useEffect(() => {
-    const onScroll = (): void => setScrolled(window.scrollY > 8);
-    onScroll();
+    let positions: { href: string; top: number }[] = [];
+    let end = Infinity;
+    let current: string | undefined;
+    let raised: boolean | undefined;
+    const onScroll = (): void => {
+      const y = window.scrollY;
+      const next = pathname.startsWith("/work/") ? "/#work" : y >= end - 2 ? "/#contact" :
+        positions.find(point => point.top <= y + Math.max(100, window.innerHeight * .27))?.href ?? "";
+      if (current !== next) setActive(current = next);
+      if (raised !== (y > 8)) setScrolled(raised = y > 8);
+    };
+    const measure = (): void => {
+      positions = NAV_ITEMS.flatMap(({ href }) => {
+        const section = document.getElementById(href.slice(2));
+        return section ? [{ href, top: section.getBoundingClientRect().top + window.scrollY }] : [];
+      }).reverse();
+      end = pathname === "/" ? document.documentElement.scrollHeight - window.innerHeight : Infinity;
+      onScroll();
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(document.body);
+    measure();
     window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
-  }, []);
+    window.addEventListener("resize", measure);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", measure);
+    };
+  }, [pathname]);
 
   function closeMenu(): void {
     setExpanded(false);
@@ -66,11 +94,17 @@ export default function SiteHeader(): React.JSX.Element {
       if (e.target instanceof Node && !menuRef.current?.contains(e.target) && !buttonRef.current?.contains(e.target)) closeMenu();
     };
     const desktop = window.matchMedia("(min-width: 768px)");
+    const onHistory = (): void => {
+      setExpanded(false);
+      if (menuRef.current?.contains(document.activeElement)) buttonRef.current?.focus({ preventScroll: true });
+    };
+    window.addEventListener("popstate", onHistory);
     desktop.addEventListener("change", closeMenu);
     document.addEventListener("keydown", escape);
     document.addEventListener("pointerdown", outside);
     document.addEventListener("focusin", outside);
     return () => {
+      window.removeEventListener("popstate", onHistory);
       desktop.removeEventListener("change", closeMenu);
       document.removeEventListener("keydown", escape);
       document.removeEventListener("pointerdown", outside);
@@ -106,6 +140,7 @@ export default function SiteHeader(): React.JSX.Element {
             <Link
               key={item.href}
               href={item.href}
+              aria-current={active === item.href ? "location" : undefined}
               className="inline-flex min-h-11 items-center text-sm font-medium text-ink/80 underline-offset-4 transition-colors hover:text-forest hover:underline focus-visible:text-forest focus-visible:underline"
             >
               {item.label}
@@ -151,9 +186,10 @@ export default function SiteHeader(): React.JSX.Element {
             <ul className="flex flex-col">
               {NAV_ITEMS.map((item, i) => (
                 <li key={item.href}>
-                  <Link
+                  <a
                     ref={i === 0 ? firstLinkRef : undefined}
-                    href={item.href}
+                    href={pathname === "/" ? item.href.slice(1) : item.href}
+                    aria-current={active === item.href ? "location" : undefined}
                     onClick={() => setExpanded(false)}
                     className="flex min-h-12 items-center justify-between border-b border-rule/70 font-display text-2xl text-ink last:border-b-0 focus-visible:outline-2 focus-visible:outline-forest"
                   >
@@ -164,7 +200,7 @@ export default function SiteHeader(): React.JSX.Element {
                       className="text-muted"
                       aria-hidden
                     />
-                  </Link>
+                  </a>
                 </li>
               ))}
             </ul>

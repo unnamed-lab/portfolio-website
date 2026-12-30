@@ -1,12 +1,13 @@
 "use client";
 
 import { gsap, MOTION, ScrollTrigger, useGSAP } from "../motion/motion";
-import { measureRoute } from "./mascot-layout";
+import { measureLayout, sampleLandscape } from "./mascot-layout";
+import { createTraveller } from './landscape-control';
 import dynamic from "next/dynamic";
-import { Component, useRef, useState, type ReactNode } from "react";
-import { createDirector, createMascotControl } from "./mascot-control";
+import { Component, useEffect, useRef, useState, type ReactNode } from "react";
+import { createMascotControl } from "./mascot-control";
 import MascotFallback from "./mascot-fallback";
-import { overMascot, type Anchor, type MascotClipName } from "./mascot-waypoints";
+import { overMascot, type MascotClipName } from "./mascot-waypoints";
 
 const MascotCanvas = dynamic(() => import("./mascot-model"), { ssr: false });
 
@@ -27,7 +28,29 @@ export default function MascotJourney(): React.JSX.Element {
   const [mode, setMode] = useState<"static" | "model" | "sequence">("static");
   const [failed, setFailed] = useState(false);
   const [ready, setReady] = useState(false);
+  const [canvasOn, setCanvasOn] = useState(false);
   const [clip, setClip] = useState<MascotClipName>("Idle");
+
+  // Mount the WebGL canvas only once the browser is idle so its chunk parse
+  // never competes with hydration or the entrance timeline. The poster
+  // already covers this period.
+  useEffect(() => {
+    if (mode !== "model") { setCanvasOn(false); return; }
+    let off = false;
+    const enable = (): void => { if (!off) setCanvasOn(true); };
+    let idleId = 0;
+    let timer = window.setTimeout(enable, 400);
+    if (typeof window.requestIdleCallback === "function") {
+      window.clearTimeout(timer);
+      timer = 0;
+      idleId = window.requestIdleCallback(enable, { timeout: 1500 });
+    }
+    return () => {
+      off = true;
+      if (idleId) window.cancelIdleCallback(idleId);
+      window.clearTimeout(timer);
+    };
+  }, [mode]);
 
   useGSAP(() => {
     const wrap = wrapRef.current;
@@ -47,12 +70,30 @@ export default function MascotJourney(): React.JSX.Element {
       const full = !mobile && !context.conditions?.landscapePhone && !connection?.saveData && Boolean(window.WebGL2RenderingContext);
       setMode(full ? "model" : "sequence");
       const control = controlRef.current;
-      const director = createDirector(control, setClip);
-      director.perform("Idle");
-      let marks: Anchor[] = [];
-      let divider = Infinity;
-      let width = 0;
-      let height = 0;
+      if(!full) delete control.invalidate;
+      const director = createTraveller(control, () => {
+        if (!control.invalidate) setClip(control.clip);
+      });
+      let layout = measureLayout(main);
+      const portrait = main.querySelector<HTMLElement>('#home figure');
+      const prints = Array.from(main.querySelectorAll<HTMLElement>('#work article [data-frame]')).slice(0,2);
+      const fold = (element: HTMLElement | null, mask: string): void => {
+        if (mask) element?.style.setProperty('--paper-fold',mask);
+        else element?.style.removeProperty('--paper-fold');
+      };
+      const positionFolds = (at:number):void => {
+        if (!full) return;
+        const lip = layout.width >= 1024 ? Math.max(0, 1-at/36) : 0;
+        fold(portrait,lip ? `radial-gradient(ellipse ${84*lip}px ${13*lip}px at left bottom, transparent 70%, black)` : '');
+        const offset = at-layout.work;
+        const depth = Math.min(1,(offset+10)/16,(64-offset)/32);
+        prints.forEach((print,index)=>{
+          const edge = index===0?'right':'left';
+          const reach = Math.min(printWidths[index]*.09, index===0?76:52);
+          fold(print,depth>0 ? `radial-gradient(ellipse ${reach*depth}px 19px at ${edge} ${offset+2}px, transparent 60%, black)` : '');
+        });
+      };
+      let printWidths = prints.map(print=>print.offsetWidth);
       let renderedHeight = 0;
       let x = 0;
       let y = 0;
@@ -71,7 +112,7 @@ export default function MascotJourney(): React.JSX.Element {
       };
       const interrupt = (): void => {
         leave();
-        if (control.clip === "PushAway") director.perform("Idle");
+        if (control.clip === "PushAway") director.rest();
       };
       const pointer = (event: PointerEvent): void => {
         if (event.pointerType !== "mouse" || event.buttons || !fine.matches || document.hidden || control.hidden ||
@@ -88,25 +129,41 @@ export default function MascotJourney(): React.JSX.Element {
           if (control.clip !== "Idle" || document.hidden || !control.invalidate || control.hidden) return;
           if (!hitsBody() || !fine.matches || document.elementFromPoint(pointerX, pointerY)?.closest(INTERACTIVE)) return;
           reacted = true;
-          director.perform("PushAway", pointerX < x ? -1 : 1);
+          director.push(pointerX < x ? -1 : 1);
         }, 180);
       };
+      let previous=window.scrollY;
       const place = (velocity: number, refresh = false): void => {
-        const sample = director.move(window.scrollY, marks, divider, mobile ? 12 : 28, velocity, refresh);
+        const at=window.scrollY;
+        const sample = sampleLandscape(layout,at);
+        positionFolds(at);
+        wrap.style.setProperty('--world-safe-top',`${sample.safeTop}px`);
+        const slope = at===previous?0:(sample.distance-(control.lens?.distance??0))/(at-previous);
+        previous=at;
+        director.update(sample,velocity*slope,refresh);
         x = sample.x;
-        renderedHeight = height * sample.scale;
-        y = Math.min(window.innerHeight - renderedHeight / 2, Math.max(74 + renderedHeight / 2, sample.y - renderedHeight * .45));
-        wrap.style.transform = `translate3d(${x - width / 2}px,${y - height / 2}px,0) scale(${sample.scale})`;
+        renderedHeight = sample.zoom * 2;
+        y = sample.y - renderedHeight * .45;
+        // Silhouette bounds for pointer tests and the poster only. The fixed
+        // film has the viewport as its containing block, never this proxy.
+        wrap.style.left=`${x-renderedHeight*.35}px`;
+        wrap.style.top=`${y-renderedHeight*.5}px`;
+        wrap.style.width=`${renderedHeight*.7}px`;
+        wrap.style.height=`${renderedHeight}px`;
+        wrap.dataset.scene=sample.scene;
+        wrap.style.setProperty('--shelf',`${Math.min(sample.reach*2,sample.zoom*10)}px`);
         wrap.style.setProperty("--mascot-direction", control.heading < 0 ? "-1" : "1");
       };
       const measure = (): void => {
-        width = wrap.offsetWidth;
-        height = wrap.offsetHeight;
-        marks = measureRoute(main, mobile, height);
-        divider = marks.find(mark => mark.id === "technical-work")?.at ?? Infinity;
+        layout = measureLayout(main);
+        printWidths = prints.map(print=>print.offsetWidth);
         place(0, true);
       };
+      const root=document.documentElement;
+      const enableAnchors=():void=>{root.setAttribute('data-anchor-ready','')};
+      const anchorFrame=requestAnimationFrame(enableAnchors);
       measure();
+      setClip(control.clip);
       const trigger = ScrollTrigger.create({
         id: "mascot-journey", start: 0, end: "max", onRefresh: measure,
         onUpdate: self => { interrupt(); place(self.getVelocity()); },
@@ -114,10 +171,15 @@ export default function MascotJourney(): React.JSX.Element {
       let frame = 0;
       const refresh = (): void => {
         cancelAnimationFrame(frame);
-        frame = requestAnimationFrame(() => ScrollTrigger.refresh(true));
+        frame = requestAnimationFrame(() => ScrollTrigger.refresh());
       };
-      const observer = new ResizeObserver(refresh);
+      let initial=true;
+      const observer = new ResizeObserver(()=>{
+        if(initial){initial=false;measure();return;}
+        refresh();
+      });
       observer.observe(main);
+      main.querySelectorAll(':scope > section, #thinking figure, #work article:first-child, #impact dl').forEach(el=>observer.observe(el));
       const listeners = new AbortController();
       const options = { passive: true, signal: listeners.signal };
       if (full) {
@@ -129,17 +191,18 @@ export default function MascotJourney(): React.JSX.Element {
         document.addEventListener("visibilitychange", interrupt, options);
       }
       document.fonts.addEventListener("loadingdone", refresh, options);
-      // Fixed image aspect ratios reserve layout. Only a size change needs
-      // a global refresh, which could otherwise interrupt native anchor scroll.
-      main.addEventListener("load", event => {
-        if (event.target instanceof HTMLImageElement && !wrap.contains(event.target)) measure();
-      }, { ...options, capture: true });
+      window.addEventListener('pageshow',event=>{if(event.persisted) refresh()},options);
+      main.addEventListener('toggle',refresh,{...options,capture:true});
       return () => {
         listeners.abort();
+        cancelAnimationFrame(anchorFrame);
+        root.removeAttribute('data-anchor-ready');
         cancelAnimationFrame(frame);
         observer.disconnect();
+        fold(portrait,'');
+        prints.forEach(print=>fold(print,''));
         leave();
-        director.cancel();
+        director.dispose();
         trigger.kill();
       };
     });
@@ -154,17 +217,17 @@ export default function MascotJourney(): React.JSX.Element {
     const finish = control.onFinished;
     delete control.onFinished;
     finish?.();
+    setClip(control.clip);
     setFailed(true);
   };
   return (
     <div ref={wrapRef} aria-hidden data-renderer={mode === "static" ? "static" : model ? ready ? "model" : "loading" : "frames"}
-      className="mascot-journey pointer-events-none fixed left-0 top-0 z-10 h-14 w-10 will-change-transform motion-reduce:hidden md:h-[78px] md:w-14 lg:h-[104px] lg:w-[76px]">
+      className="mascot-journey pointer-events-none fixed z-10 motion-reduce:hidden">
       {mode !== "static" && <>
-        {(!model || !ready) && <div className="absolute inset-0"><MascotFallback clip={clip} /></div>}
-        {model && <MascotErrorBoundary onError={fallback}>
-          <MascotCanvas controlRef={controlRef} onReady={() => { setReady(true); ScrollTrigger.getById("mascot-journey")?.refresh(); }} onLost={fallback} />
+        {(!model || !ready) && <div className="mascot-poster absolute inset-0"><MascotFallback clip={clip} /></div>}
+        {model && canvasOn && <MascotErrorBoundary onError={fallback}>
+          <div data-film><MascotCanvas landscape controlRef={controlRef} onReady={() => setReady(true)} onLost={fallback} /></div>
         </MascotErrorBoundary>}
-        <div className="absolute bottom-[4%] left-1/2 h-1 w-2/5 -translate-x-1/2 rounded-full bg-ink/20 blur-sm" />
       </>}
     </div>
   );
