@@ -30,7 +30,7 @@ function ProjectEntry({ project }: { project: CaseStudy }): React.JSX.Element {
 export default function WorkSection(): React.JSX.Element {
   return (
     <Section id="work" className="border-y border-rule">
-      <SectionHeading index="01" title="Selected work" intro="Strategy Labs and Inverge are the two startups I’m building. Alongside them are a product site I worked on and a personal Solana project." />
+      <SectionHeading index="01" title="Selected work" intro="Strategy Labs and Inverge are the two startups I’m building. Alongside them are a product site I worked on and a personal project." />
       <div className="grid gap-x-10 gap-y-14 md:grid-cols-2">
         {featuredProjects.map(project => <ProjectEntry key={project.slug} project={project} />)}
       </div>
